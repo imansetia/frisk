@@ -1,0 +1,25 @@
+{
+  "name": "friskr",
+  "version": "0.0.0",
+  "description": "Frisk the repo before you install it: zero-execution security audit for GitHub repos and AI agent configs.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "friskr": "dist/cli/index.js"
+  },
+  "exports": {
+    ".": "./dist/core/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p ."
+  },
+  "dependencies": {
+    "tar-stream": "^3.3.0"
+  }
+}

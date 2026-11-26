@@ -12,6 +12,9 @@ Rules for you:
 - **Do not edit any code.** Report findings only, appended to `docs/REVIEW.md` in the format below.
 - Run `npm install`, `npm test`, `npm run typecheck`, and `npm run build` and report any failure.
 - Every finding needs a concrete scenario (input → wrong result). No style nitpicks.
+- When done, commit **only** `docs/REVIEW.md` with the repo's existing git identity (do not change git config), message
+  `Audit #<n>: <k> findings for <IRISAN>`, ending with your own trailer `Co-Authored-By: <your name> <your email>`.
+  Do not push, amend, or touch other files.
 
 Audit questions, in priority order:
 1. **Zero-execution promise.** Is there any path where Frisk executes, imports, installs, or writes to disk content from the

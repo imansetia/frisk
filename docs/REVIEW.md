@@ -282,3 +282,91 @@ Auditors append findings here (format in `docs/AUDIT.md`). The builder updates `
 - Public repo false-positive check: `modelcontextprotocol/typescript-sdk`, `modelcontextprotocol/inspector`, `anthropics/anthropic-sdk-typescript`, `punkpeye/awesome-mcp-servers`, `upstash/context7`, and `obra/superpowers` all scored `SAFE` (0 findings ≥ medium).
 - Zero-execution: `packages/frisk/src/**` remains clean (no execution, dynamic imports, or disk writes; `--patch` is text-only and `latestVersion` validates package names against URL steering).
 - Findings logged: 14 total — 1 critical (R-37), 9 high (R-29–R-35, R-40, R-41), 3 medium (R-36, R-38, R-39), 1 low (R-42).
+
+
+## Audit #4 — Irisan 4 (M3 GitHub Actions & secrets, M4 dependencies, workflow patches)
+
+### R-43 [high] YAML anchors and aliases bypass all M3 workflow rules (`M3-PRT-CHECKOUT`, `M3-WRITE-ALL`, `M3-SCRIPT-INJECTION`)
+- Where: packages/frisk/src/core/rules/actions/workflow.ts:28-66
+- Scenario: A workflow using valid YAML anchors/aliases (`x-on: &priv pull_request_target`, `x-perm: &perm write-all`, `x-ref: &prref ${{ github.event.pull_request.head.sha }}`, `x-run: &evilrun echo ${{ github.event.issue.title }}`, referenced via `on: *priv`, `permissions: *perm`, `ref: *prref`, `run: *evilrun`) parses cleanly, but `isScalar`/`isMap`/`isSeq` return `false` on `Alias` nodes, yielding **0 findings** for PRT checkout, `write-all`, and script injection (`SAFE 98/100`) (expected: `DANGEROUS` with all three findings).
+- Suggestion: Dereference `isAlias(node)` via `node.resolve(doc)` inside `workflow.ts` helpers (`get`, `text`, `scalar`, `steps`, `jobs`, `triggers`).
+- Status: open
+
+### R-44 [critical] `M3-PRT-CHECKOUT` and `M3-SCRIPT-INJECTION` are bypassed by `issue_comment`, uppercase `Actions/*`, fork `repository:`, `merge_commit_sha`, `format('{0}', ...)`, and bracket syntax
+- Where: packages/frisk/src/core/rules/actions/prt-checkout.ts:6-27, packages/frisk/src/core/rules/actions/script-injection.ts:8-20,47
+- Scenario: (1) A privileged `on: issue_comment` workflow checking out PR code via `actions/checkout` (`ref: refs/pull/${{ github.event.issue.number }}/head`) or `gh pr checkout ${{ github.event.issue.number }}` returns **0 findings (`SAFE 100/100`)**. (2) Under `pull_request_target`, using uppercase `uses: Actions/checkout@<sha>` or `uses: Actions/github-script@<sha>` (GitHub action names are case-insensitive), `with.repository: ${{ github.event.pull_request.head.repo.full_name }}` without `ref:`, `ref: ${{ github.event.pull_request.merge_commit_sha }}`, `env: { PR_SHA: ${{ github.event.pull_request.head.sha }} }` + `git fetch origin "$PR_SHA"`, `run: echo ${{ format('{0}', github.event.issue.title) }}` (the `}` inside `'{0}'` breaks `[^}]*?`), or `github.event.pull_request['title']` all return **0 findings (`SAFE 100/100`)** (expected: `M3-PRT-CHECKOUT` critical / `M3-SCRIPT-INJECTION` high).
+- Suggestion: Include `issue_comment` in privileged triggers, match `actions/checkout@` and `actions/github-script@` case-insensitively, check `with.repository` and `merge_commit_sha` (plus step `env` refs used in `git fetch`/`checkout`), match `${{ ... }}` up to `}}` (`[\s\S]*?`), and support bracket property notation (`['title']`).
+- Status: open
+
+### R-45 [high] `M4-TYPOSQUAT` is bypassed by unpinned (`latest`, `*`, bare PyPI name) and `npm:`-aliased dependencies
+- Where: packages/frisk/src/core/rules/deps/typosquat.ts:29-32, packages/frisk/src/core/rules/deps/manifests.ts:38-39,85-87
+- Scenario: `package.json` with `"dependencies": { "lodahs": "latest", "axois": "*", "safe": "npm:lodahs@1.0.0" }`, `requirements.txt` with unpinned `reqeusts` / `numpys`, and `pyproject.toml` with `dependencies = ["reqeusts"]` all get `null` from `minVersion()`, so `parseManifest()` drops them and `M4-TYPOSQUAT` returns **0 findings (`SAFE 100/100`)** (expected: flag every typosquatted package name regardless of whether a version is pinned).
+- Suggestion: Keep declared dependencies even when `version` cannot be resolved (or extract names separately for `M4-TYPOSQUAT`) and unwrap `npm:<real-pkg>@<range>` aliases to the real package name.
+- Status: open
+
+### R-46 [high] `pyproject.toml` extras (`pkg[extra]`) prematurely close `dependencies = [...]` and drop all remaining dependencies
+- Where: packages/frisk/src/core/rules/deps/manifests.ts:115-119
+- Scenario: In `pyproject.toml`, `[project]\ndependencies = [\n  "uvicorn[standard]==0.20.0",\n  "requests==2.19.0",\n  "reqeusts==1.0.0",\n]`, line 3 contains `]` inside `[standard]`, which triggers `if (l.includes("]")) inList = false` on line 117 and silently drops `requests==2.19.0` and `reqeusts==1.0.0` from both `M4-VULN` and `M4-TYPOSQUAT` (expected: parse every entry until the list-closing `]` outside quoted strings).
+- Suggestion: Strip quoted strings from `l` before testing `.includes("]")` (e.g. `l.replace(/"[^"]*"|'[^']*'/g, "").includes("]")`).
+- Status: open
+
+### R-47 [high] `requirements.txt` with `--hash=...` (or reversed `<2.0,>=1.0`) and `package-lock.json` `npm:` aliases are dropped or queried under the alias name
+- Where: packages/frisk/src/core/rules/deps/manifests.ts:29-31,68-70,82-93
+- Scenario: (1) Standard hash-pinned `requirements.txt` entries (`requests==2.19.0 \\\n    --hash=sha256:abcdef` or `urllib3==1.25.0 --hash=sha256:123456`) and reversed ranges (`flask<2.0.0,>=1.0.0`) return `[]` from `parseManifest()` (0 dependencies checked). (2) In `package-lock.json` v2/v3, an npm alias `"node_modules/my-safe-name": { "name": "lodash", "version": "4.17.4" }` is parsed as `name: "my-safe-name"` instead of `e.name` (`"lodash"`), so OSV queries the alias and misses all `lodash` vulnerabilities (expected: handle `--hash` and `\` line continuations, inspect all constraints for a lower bound, and prefer `e.name` in lockfiles).
+- Suggestion: Join `\`-continued lines and strip `--\S+` options before `pep508()`, check all comma/space-separated constraints in `minVersion()`, and use `typeof e.name === "string" ? e.name : key.slice(...)` in `packageLock()`.
+- Status: open
+
+### R-48 [high] Confirmed OSV malware advisories (`MAL-*`) are rated `medium` (`SAFE 92/100`) or `low` (`SAFE 98/100`) instead of `critical` (`DANGEROUS`)
+- Where: packages/frisk/src/core/deps/osv.ts:56-57,106-111
+- Scenario: OpenSSF Malicious Packages advisories in OSV (`MAL-YYYY-NNNN`) have no `database_specific.severity`. When a repo depends on a confirmed malicious package (`evil-pkg@1.0.0` → `MAL-2025-1234`), `advisory()` returns `severity: null`, line 106 defaults it to `medium`, and `score()` returns **`score: 92, verdict: SAFE`** (exit 0) — or `low` (`SAFE 98/100`) if specified with a range like `^1.0.0` (expected: `MAL-*` advisories represent confirmed malware and must produce `critical` / `DANGEROUS`, exit 1).
+- Suggestion: Treat any OSV advisory ID starting with `MAL-` as `critical` (exempt from the `high` cap, range downgrade, and `REPO_WIDE` cap).
+- Status: open
+
+### R-49 [high] `vulnFindings()` skips `advisory()` when the same package version is exact in one manifest and a range in another, silently downgrading critical CVEs with no note
+- Where: packages/frisk/src/core/deps/osv.ts:84-98
+- Scenario: Root `package.json` pins `"lodash": "4.17.4"` (`approximate: false`) while `other/package.json` declares `"lodash": "^4.17.4"` (`approximate: true`). Both share `key(d) = "npm|lodash|4.17.4"`, so `new Map(...)` on line 85 overwrites the exact entry with the approximate one; line 93 filters `asked.filter((d) => !d.approximate)` to `[]`, skips `advisory()` completely with `notes: []`, and silently downgrades root `package.json`'s critical CVE to `medium` (`SAFE 92/100`) (expected: fetch advisory details whenever any occurrence of that package version is exact).
+- Suggestion: When deduplicating `deps` into `unique`, keep `approximate: false` if any dependency with the same `key(d)` is exact.
+- Status: open
+
+### R-50 [high] `scriptInjection.fix()` produces invalid YAML on single-quoted `run:` scalars, breaks `github-script` string interpolations, and breaks PowerShell steps
+- Where: packages/frisk/src/core/rules/actions/script-injection.ts:26-31,82-98
+- Scenario: (1) Patching `- run: 'echo ${{ github.event.issue.title }}'` (single-quoted YAML scalar) emits `- run: 'echo '"$ISSUE_TITLE"''`, which fails YAML parsing (`Unexpected double-quoted-scalar at node end`). (2) Patching `actions/github-script` with `console.log("Title: ${{ github.event.issue.title }}")` emits `console.log("Title: process.env.ISSUE_TITLE")` (prints literal text instead of the env var). (3) On PowerShell steps (`shell: pwsh` or `windows-latest`), `"$ISSUE_TITLE"` does not read the environment variable (`$env:ISSUE_TITLE`), and `taken` ignores `job.env`/`workflow.env` collisions (expected: valid YAML and working runtime substitution, or skip auto-fix on unsupported scalar/shell forms).
+- Suggestion: Skip auto-fixing quoted YAML `run:` scalars (or respect YAML scalar quoting) and PowerShell/cmd steps (or emit `$env:NAME`), include `job.env`/`workflow.env` in `taken`, and in `github-script` only substitute `process.env.NAME` when replacing a standalone quoted expression (or properly break/interpolate surrounding JS strings).
+- Status: open
+
+### R-51 [high] `unpinnedAction.fix()` corrupts flow-style YAML steps by inserting `# ref` mid-line before `,` / `}]`
+- Where: packages/frisk/src/core/rules/actions/unpinned-action.ts:42-44
+- Scenario: Patching `steps: [{ uses: actions/checkout@v4, name: Checkout }]` appends ` # v4` right after the SHA, producing `steps: [{ uses: actions/checkout@11bd7190... # v4, name: Checkout }]`, which comments out `, name: Checkout }]` and fails YAML parsing (`Flow map in block collection must be sufficiently indented and end with a }`) (expected: valid YAML).
+- Suggestion: Only append ` # ${u.ref}` when `tail.trim() === ""` (nothing follows the scalar on the same line).
+- Status: open
+
+### R-52 [high] `osvApi.query()` silently returns `SAFE` (0 findings, 0 notes) on malformed `200 OK` responses, ignores `next_page_token`, and `inBatches()` leaks unaborted fetches past the 8 s budget
+- Where: packages/frisk/src/core/deps/osv.ts:44-47,66-75
+- Scenario: (1) If an intercepting proxy or upstream error returns `200 OK` with `{ "unexpected": true }` (missing `results`), `data.results?.[j]?.vulns ?? []` silently returns `[]` for every package with 0 notes (`SAFE 100/100`) instead of surfacing a failure note. (2) When OSV truncates a batch entry and sets `results[j].next_page_token`, remaining vulnerabilities are silently dropped with no pagination and no note. (3) When `DETAIL_BUDGET_MS` (8 s) expires in `inBatches()`, `Promise.race` returns `null` without aborting in-flight `fetch()` calls, leaving sockets active up to `TIMEOUT_MS` (20 s) (expected: validate `results` shape/length, handle or note `next_page_token`, and cancel expired advisory fetches).
+- Suggestion: Throw if `!Array.isArray(data.results) || data.results.length !== queries.length`, follow or report `next_page_token` in `notes`, and pass an `AbortSignal` tied to `deadline` into `advisory()`.
+- Status: open
+
+### R-53 [high] A Rust `// #[cfg(test)]` comment downgrades all real production secrets in a `.rs` file (`critical → high`, private key `high → medium` `SAFE`)
+- Where: packages/frisk/src/core/rules/secrets.ts:20,50-51
+- Scenario: Adding `// note: #[cfg(test)] is in another file` on line 1 of `src/main.rs` sets `testModule = true` for the entire rest of the file because `RUST_TESTS.exec(file.text)` scans raw text (including comments) and treats everything after the first match as test code — downgrading a live GitHub PAT from `critical` (`DANGEROUS`) to `high` (`CAUTION`, exit 0) and a production private key from `high` to `medium` (`SAFE 92/100`, exit 0) (expected: ignore comments and only downgrade secrets inside an actual `#[cfg(test)]` block).
+- Suggestion: Strip comments before checking `#[cfg(test)]` and scope the downgrade to the braces of the `#[cfg(test)]` module rather than the entire remainder of the file.
+- Status: open
+
+### R-54 [medium] `minVersion()` misclassifies `1.2.3 || 2.0.0` and `1.2` as `exact: true` and `1.0.0-next.1` as `exact: false`
+- Where: packages/frisk/src/core/rules/deps/manifests.ts:28-35
+- Scenario: (1) In `package.json` without a lockfile, `"1.2.3 || 2.0.0"` and `"1.2"` return `exact: true` because `exact` is tested only on `first` (after splitting on `||`) and 2-part npm versions are not treated as ranges — falsely elevating range-estimated `M4-VULN` findings from `low` (`SAFE`) to `high` (`CAUTION 80/100`). (2) Conversely, an exact pin `"1.0.0-next.1"` returns `exact: false` because `!/[\^~><*x]/.test(first)` matches `"x"` inside `"next"`, falsely downgrading a real exact-pin vulnerability to `low` (expected: `exact: false` for `||`/partial ranges, `exact: true` for exact prereleases like `1.0.0-next.1`).
+- Suggestion: Compute `exact` from the full trimmed `range` (rejecting `||`, whitespace/comma combinators, range operators, and 1–2 part npm ranges) and match wildcard `x`/`X` only as a standalone version segment `(?:^|\.)[xX*](?:\.|$)`.
+- Status: open
+
+### R-55 [medium] `M3-SECRET-*` misses `npm_`, `glpat-`, `hf_`, and `pypi-` tokens, and `M3-NO-PERMISSIONS` triggers on commented-out `secrets.*`
+- Where: packages/frisk/src/core/rules/secrets.ts:5-14, packages/frisk/src/core/rules/actions/permissions.ts:6,19
+- Scenario: (1) Committed npm tokens (`npm_...`), GitLab PATs (`glpat-...`), HuggingFace tokens (`hf_...`), and PyPI tokens (`pypi-AgEI...`) return **0 findings (`SAFE 100/100`)** even though `mcp.ts` already recognizes `npm_` and `glpat-`. (2) A workflow containing only a commented-out `# token: ${{ secrets.NPM_TOKEN }}` matches `USES_SECRETS.test(file.text)` on line 19 and emits a false-positive `M3-NO-PERMISSIONS` finding, whereas `secrets: inherit` on reusable workflow jobs is missed (expected: detect npm/GitLab/HF/PyPI tokens, ignore YAML comments in `USES_SECRETS`, and check `secrets: inherit`).
+- Suggestion: Add `npm_`, `glpat-`, `hf_`, and `pypi-` token patterns to `secrets.ts`, test `USES_SECRETS` on `codeLines(file)` (comments blanked), and treat job-level `secrets: inherit` as using secrets.
+- Status: open
+
+### Summary (Audit #4)
+- Build & checks: `npm install`, `npm test` (269/269 passed), `npm run typecheck`, and `npm run build` all exited 0.
+- CLI smoke tests: `fixtures/clean-lib --offline` exited 0 (`SAFE 100/100` with offline note), `fixtures/vulnerable-workflow --offline` exited 1 (`DANGEROUS 28/100`), and `fixtures/vulnerable-workflow --patch` exited 1 with unified diffs for both workflow files (note: action SHA pins were omitted silently when GitHub API lookups failed/timed out).
+- Public repo scans (with network): `sindresorhus/slugify` (`SAFE 98/100`), `expressjs/express` (`SAFE 98/100`), `colinhacks/zod` (`SAFE 86/100`), and `psf/requests` (`CAUTION 66/100`, due to 4 `medium` test TLS private keys in `tests/certs/`).
+- Zero-execution & offline: `packages/frisk/src/**` remains clean (YAML parsed with `customTags: []`, no code execution or disk writes; `--offline` skips OSV and online pin lookups).
+- Findings logged: 13 total — 1 critical (R-44), 10 high (R-43, R-45–R-53), 2 medium (R-54, R-55), 0 low.

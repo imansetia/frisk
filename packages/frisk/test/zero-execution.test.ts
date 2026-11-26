@@ -21,9 +21,20 @@ const LITERALS =
   /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|(?<=(?:^|[(,=:[!&|?{};]|\breturn)\s*)\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[dgimsuyv]*/gm;
 const SPECIFIER = /\b(?:from|import)\s*["']([^"']+)["']/g;
 
+// Comments go first so `from /* c */ "x"` is still seen; template literals keep their ${…} code.
+const blank = (keepStrings: boolean) => (m: string) =>
+  m.startsWith("/*") || m.startsWith("//")
+    ? " "
+    : keepStrings
+      ? m
+      : m.startsWith("`")
+        ? (m.match(/\$\{[^}]*\}/g) ?? []).join(" ") || " "
+        : " ";
+
 function violations(text: string): string[] {
-  const found = [...text.matchAll(SPECIFIER)].map((m) => m[1]).filter((s) => BANNED_MODULE.test(s));
-  const code = text.replace(LITERALS, " ");
+  const noComments = text.replace(LITERALS, blank(true));
+  const found = [...noComments.matchAll(SPECIFIER)].map((m) => m[1]).filter((s) => BANNED_MODULE.test(s));
+  const code = text.replace(LITERALS, blank(false));
   return [...found, ...FORBIDDEN.filter((re) => re.test(code)).map(String)];
 }
 
@@ -47,6 +58,8 @@ it.each([
   'import { exec } from "child_process"',
   'import { writeFile } from "node:fs/promises"',
   'const u = "https://x"; eval(u)',
+  "const x = `${eval(\"1+1\")}`;",
+  'import { execSync } from /* c */ "node:child_process";',
 ])("catches %s", (code) => expect(violations(code)).not.toEqual([]));
 
 it("ignores patterns inside regex, string and comment literals", () => {

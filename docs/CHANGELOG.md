@@ -50,3 +50,19 @@ Status setiap temuan ada di `docs/REVIEW.md`. Ringkasnya:
 **Batasan yang diketahui:** M1-EXFIL dan M1-OBFUSCATED-EVAL memakai kedekatan atau ko-okurensi, bukan alur data.
 
 **Fokus audit #2:** pertanyaan 3 (ancaman yang lolos) dan 4 (false positive) di `docs/AUDIT.md` untuk aturan M1, plus logika `entryPoints`.
+
+## Perbaikan audit #2 (26 Nov 2026)
+
+Status setiap temuan (R-14 s.d. R-28) ada di `docs/REVIEW.md`. Semuanya diperbaiki.
+- **Tampilan kode per bahasa** (`codeLines` di `rules/util.ts`): komentar dikosongkan dengan sadar string untuk JS/TS/JSONC,
+  Python, shell, PowerShell, dan batch. Ini menggantikan deteksi komentar per baris yang bisa diakali (R-15, R-26).
+- `Rule.appliesTo` sekarang menerima `SourceFile`, sehingga skrip tanpa ekstensi dikenali dari shebang (R-18).
+- Hook: rujukan `npm run` diikuti secara rekursif, pola remote exec diperluas, dan URL saja di hook tidak lagi critical (R-16, R-17, R-27).
+- `entryPoints`: `exports`, `module`, dan target interpreter tanpa ekstensi ikut dihitung. Target hook yang terlalu besar
+  menjadi `CORE-OVERSIZED` (R-19, R-20).
+- Celah pada aturan OBFUSCATED-EVAL, EXFIL, PY-SETUP-EXEC, PIPE-SHELL, VSCODE-AUTORUN, dan EXFIL-ENDPOINT ditutup (R-21 s.d. R-25, R-28).
+- Guard zero-exec: komentar dibuang sebelum membaca specifier, dan isi `${…}` tetap diperiksa (R-14).
+- Tes: 121 kasus. Uji ulang 12 repo populer: semuanya SAFE, hanya temuan low/medium.
+
+**Batasan yang masih diketahui:** EXFIL berbasis kedekatan ±40 baris; panggilan `subprocess` multi-baris di `setup.py`;
+regex literal dibedakan dari pembagian secara heuristik.

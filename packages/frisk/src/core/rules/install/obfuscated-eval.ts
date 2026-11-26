@@ -1,13 +1,16 @@
 import type { Rule } from "../../types.js";
-import { CODE_FILE, finding, isComment, snippet } from "../util.js";
+import { codeLines, finding, isScript, snippet } from "../util.js";
 
 const LONG_LITERAL = /["'`]([A-Za-z0-9+/]{200,}={0,2}|[0-9a-fA-F]{200,})["'`]/g;
+// `(?<![.\w$])` keeps method calls like /re/.exec(…) out; child_process.exec stays in explicitly.
+const SINK_NAME = /(?<![.\w$])(eval|Function|exec|execSync|spawnSync|runInThisContext|runInNewContext|compile)|\b(child_process|cp)\.(exec|execSync)/.source;
 // A sink called directly on a decoder: eval(atob(…)), exec(base64.b64decode(…)), Function(Buffer.from(…)…).
-const SINK_ON_DECODE =
-  /\b(eval|Function|exec|execSync|spawnSync|runInThisContext|runInNewContext|compile)\s*\(\s*(?:[\w$]+\.)*(atob|from|b64decode|decodestring|decodebytes|fromhex|unhexlify|decompress|unescape|decodeURIComponent)\s*\(/;
-// A long literal decoded on its own line, with a sink elsewhere in the file (const p = atob("…"); …; eval(p)).
-const DECODED_LITERAL = /\b(atob|Buffer\.from|b64decode|decodebytes|bytes\.fromhex|unhexlify)\s*\(\s*["'`][A-Za-z0-9+/=]{200,}/;
-const SINK = /\b(eval|exec|execSync)\s*\(|\bnew\s+Function\s*\(|\bFunction\s*\(\s*[\w$]+\s*\)/;
+const SINK_ON_DECODE = new RegExp(
+  `(${SINK_NAME})\\s*\\(\\s*(?:[\\w$]+\\.)*(atob|from|b64decode|decodestring|decodebytes|fromhex|unhexlify|decompress|unescape|decodeURIComponent)\\s*\\(`,
+);
+// With a long blob and a sink in the file, any decoder counts, even on a variable: c = Buffer.from(b, "base64"); eval(c).
+const DECODER = /\batob\s*\(|\bBuffer\.from\s*\([^)]*["'`](base64|hex)["'`]|\b(b64decode|decodebytes|decodestring|unhexlify)\s*\(|\bbytes\.fromhex\s*\(/;
+const SINK = /(?<![.\w$])(eval|exec|execSync)\s*\(|\b(child_process|cp)\.(exec|execSync)\s*\(|\bnew\s+Function\s*\(|(?<![.\w$])Function\s*\(\s*[\w$]+\s*\)|\bvm\.run\w*\s*\(/;
 
 /** Shannon entropy in bits per character. Random base64 is ~6, padding like "AAAA…" is ~0. */
 export function entropy(s: string): number {
@@ -24,14 +27,17 @@ export const obfuscatedEval: Rule = {
   id: "M1-OBFUSCATED-EVAL",
   module: "install",
   severity: "critical",
-  appliesTo: (path) => CODE_FILE.test(path),
+  appliesTo: isScript,
   detect(file) {
-    if (![...file.text.matchAll(LONG_LITERAL)].some((m) => highEntropy(m[1]))) return [];
-    const hasSink = SINK.test(file.text);
-    for (const [i, text] of file.lines.entries()) {
-      if (isComment(file.path, text)) continue;
-      const m = SINK_ON_DECODE.exec(text) ?? (hasSink ? DECODED_LITERAL.exec(text) : null);
-      if (m) return [finding(this, file, i + 1, snippet(text, m.index), "Decodes a long encoded blob and executes it.")];
+    const lines = codeLines(file);
+    const code = lines.join("\n");
+    if (![...code.matchAll(LONG_LITERAL)].some((m) => highEntropy(m[1]))) return [];
+    const hasSink = SINK.test(code);
+    for (const re of hasSink ? [SINK_ON_DECODE, DECODER] : [SINK_ON_DECODE]) {
+      for (const [i, text] of lines.entries()) {
+        const m = re.exec(text);
+        if (m) return [finding(this, file, i + 1, snippet(file.lines[i], m.index), "Decodes a long encoded blob and executes it.")];
+      }
     }
     return [];
   },

@@ -61,7 +61,8 @@ jadi **satu verdict sebelum install**, dengan fokus utama pada **rantai pasok AI
 - **Pengaman:** tarball maks 50 MB, total terdekompresi maks 200 MB (diukur dari output gunzip), file > 1 MB dilewati,
   file biner (deteksi null byte) dilewati, path dengan `..` atau absolut ditolak, maks 20.000 file, timeout unduhan 60 dtk.
   Skrip/config (ekstensi teks, shebang, BOM UTF-16) selalu dibaca sebagai teks meski ada null byte.
-  Manifest/workflow/config agen yang melebihi 1 MB menjadi temuan `CORE-OVERSIZED` (high), tidak dilewati diam-diam.
+  Manifest/workflow/config agen, target install hook, dan skrip installer yang melebihi 1 MB menjadi temuan
+  `CORE-OVERSIZED` (high), tidak dilewati diam-diam.
 - `GITHUB_TOKEN` opsional (untuk resolve ref/SHA saat pin action).
 
 ### 3.2 Model data
@@ -96,6 +97,7 @@ interface Report {
   satu tingkat. (Keputusan 26 Nov: melewatinya membuka celah — payload sering disembunyikan di `dist/setup.js`
   yang dipanggil `postinstall`.) File yang dirujuk `main`, `bin`, atau install hook di `package.json` selalu dianggap
   `source` (severity penuh) di mana pun letaknya.
+- Aturan membaca tampilan kode per bahasa (komentar dikosongkan, string dipertahankan); skrip tanpa ekstensi dikenali dari shebang.
 - `test/`, `tests/`, `__tests__/`, `fixtures/`, `examples/`, `*.test.*`, `*.example`, `.env.example` → `context: "test"`,
   severity turun satu tingkat (critical → high).
 

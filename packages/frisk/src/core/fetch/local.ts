@@ -1,6 +1,6 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { LIMITS, type Limits, isSensitivePath, isSkippedPath, toSourceFile } from "../vfs.js";
+import { LIMITS, type Limits, isSkippedPath, toSourceFile } from "../vfs.js";
 import type { Loaded, SourceFile } from "../types.js";
 
 /** Reads a local folder. Symlinks are never followed; node_modules and .git are not entered. */
@@ -27,7 +27,7 @@ export async function readLocal(root: string, limits: Limits = LIMITS): Promise<
       const { size } = await stat(abs);
       if (size > limits.maxFileBytes) {
         skipped++;
-        if (isSensitivePath(path)) oversized.push(path);
+        oversized.push(path);
         continue;
       }
       if (files.length >= limits.maxFiles) throw new Error(`Folder has more than ${limits.maxFiles} files`);

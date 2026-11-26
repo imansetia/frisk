@@ -4,7 +4,7 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { createGunzip } from "node:zlib";
 import tar from "tar-stream";
-import { LIMITS, type Limits, isSensitivePath, isSkippedPath, isUnsafePath, toSourceFile } from "../vfs.js";
+import { LIMITS, type Limits, isSkippedPath, isUnsafePath, toSourceFile } from "../vfs.js";
 import type { Loaded, SourceFile } from "../types.js";
 
 export interface GitHubTarget {
@@ -92,7 +92,7 @@ export async function readTarball(input: Readable, limits: Limits = LIMITS): Pro
       if (size > limits.maxFileBytes) {
         entry.resume();
         skipped++;
-        if (isSensitivePath(path)) oversized.push(path);
+        oversized.push(path);
         continue;
       }
       if (files.length >= limits.maxFiles) throw new Error(`Repository has more than ${limits.maxFiles} files`);

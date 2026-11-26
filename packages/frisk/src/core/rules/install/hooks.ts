@@ -1,14 +1,29 @@
 import type { Rule } from "../../types.js";
 import { finding, snippet } from "../util.js";
-import { installHooks, isPackageJson, readPackage } from "./package-json.js";
+import { RUN_REF, installHooks, isPackageJson, readPackage } from "./package-json.js";
 
-// Download, decode or eval inside an install hook. `node -e` alone is not enough: core-js and others use it harmlessly.
-const REMOTE =
-  /\b(curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression|iex)\b|\beval\b|https?:\/\/|\bbase64\s+(-d|--decode)\b|\s-(enc|EncodedCommand)\s|child_process/i;
+// Downloading, decoding, evaluating or fetching-and-running code inside an install hook. A bare URL is not enough
+// (echo "Docs: https://…" banners are common), and neither is `node -e` alone (core-js uses it harmlessly).
+const REMOTE = new RegExp(
+  [
+    /\b(curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression|iex)\b/.source,
+    /\beval\b|\bbase64\s+(-d|--decode)\b|child_process/.source,
+    /\b(npx\s+(-y|--yes)|pnpm\s+dlx|yarn\s+dlx|bunx)\b/.source,
+    /\b(powershell|pwsh)(\.exe)?\b.*\s-(e|ec|en|enc|encodedcommand)\b/.source,
+    /\bnode\s+(-e|--eval|-p|--print)\b.*\b(fetch|Function|Buffer|atob|https?|net|dgram)\b/.source,
+    /\bpython3?\s+-c\b.*\b(urllib|requests|exec|eval|base64|socket)\b/.source,
+  ].join("|"),
+  "i",
+);
 
-// Common, well-understood hooks that are not worth even a low finding.
+// Common, well-understood hook steps that are not worth even a low finding.
 const KNOWN =
-  /^(husky( install)?|is-ci \|\| husky( install)?|prisma generate|tsc( -[bp] \S+)?|node-gyp rebuild|patch-package|ngcc|electron-builder install-app-deps|npm run build|pnpm (run )?build|yarn build|lefthook install|simple-git-hooks|npx only-allow \w+)$/;
+  /^(husky( install)?|is-ci \|\| husky( install)?|is-ci|prisma generate|tsc( -[bp] \S+)?|node-gyp rebuild|patch-package|ngcc|electron-builder install-app-deps|lefthook install|simple-git-hooks|npx only-allow \w+)$/;
+const RUN_ONLY = new RegExp(`^${RUN_REF.source}$`);
+
+// A hook is known only if every step, after `npm run` expansion, is a known step or a plain `npm run x`.
+const isKnown = (command: string) =>
+  command.split(/\s*(?:&&|;)\s*/).every((step) => KNOWN.test(step.trim()) || RUN_ONLY.test(step.trim()));
 
 const lineOf = (lines: string[], name: string) => lines.findIndex((l) => l.includes(`"${name}"`)) + 1 || 1;
 
@@ -38,7 +53,7 @@ export const hookPresent: Rule = {
     const pkg = readPackage(file);
     if (!pkg) return [];
     return installHooks(pkg)
-      .filter((h) => !REMOTE.test(h.command) && !KNOWN.test(h.command.trim()))
+      .filter((h) => !REMOTE.test(h.command) && !isKnown(h.command))
       .map((h) =>
         finding(this, file, lineOf(file.lines, h.name), snippet(`${h.name}: ${h.command}`),
           `The "${h.name}" script runs automatically on install; review what it does.`),

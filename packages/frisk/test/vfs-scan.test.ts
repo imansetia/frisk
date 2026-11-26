@@ -39,7 +39,7 @@ describe("paths", () => {
 describe("scanFiles", () => {
   const rule: Rule = {
     id: "T-RULE", module: "install", severity: "critical",
-    appliesTo: (p) => p.endsWith(".js"),
+    appliesTo: (f) => f.path.endsWith(".js"),
     detect: (file) =>
       file.lines.flatMap((text, i) =>
         text.includes("evil")

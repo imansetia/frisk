@@ -1,38 +1,50 @@
 import type { Rule } from "../../types.js";
-import { CODE_FILE, finding, isComment, snippet } from "../util.js";
+import { codeLines, finding, isScript, snippet } from "../util.js";
 
-// Credential stores, keys, browser profiles and wallets. Only counted when the same line reads a file or
-// points at the home dir, so deny lists and docs that merely name `.npmrc` do not match.
+// Credential stores, keys, browser profiles and wallets, also as path segments: join(h, ".ssh", "id_rsa").
 const CREDENTIAL_PATH =
-  /\.ssh[\\/]|\bid_(rsa|ed25519|ecdsa)\b|\.aws[\\/]credentials|\.npmrc\b|\.pypirc\b|\.git-credentials\b|\.netrc\b|\.docker[\\/]config\.json|\.kube[\\/]config|\.gnupg\b|Login Data|Local Extension Settings|wallet\.dat|\.electrum\b|Exodus[\\/]/i;
+  /\.ssh(?:[\\/]|["'])|\bid_(rsa|ed25519|ecdsa)\b|\.aws(?:[\\/]credentials|["'])|\.npmrc\b|\.pypirc\b|\.git-credentials\b|\.netrc\b|\.docker[\\/]config\.json|\.kube[\\/]config|\.gnupg\b|Login Data|Local Extension Settings|wallet\.dat|\.electrum\b|Exodus[\\/]/i;
+// A credential path only counts with a read or a home-dir reference within READ_WINDOW lines, so deny lists
+// and docs that merely name `.npmrc` do not match.
 const READS =
-  /\breadFile(Sync)?\b|\bcreateReadStream\b|\bopen\s*\(|\bread_text\b|\bcat\s|Get-Content|\bhomedir\b|expanduser|~[\\/]|\$HOME\b|\$\{?HOME\}?|USERPROFILE|APPDATA|process\.env\.HOME|os\.environ\[["']HOME/;
+  /\breadFile(Sync)?\b|\bcreateReadStream\b|\bopen\s*\(|\.read_(text|bytes)\s*\(|\bcat\s|Get-Content|\bhomedir\b|Path\.home\b|expanduser|~[\\/]|\$HOME\b|\$\{?HOME\}?|USERPROFILE|APPDATA|process\.env\.HOME|os\.environ\[["']HOME/;
 // Reading a .env file as raw text, or dumping every env var. Plain dotenv loading is not here: every web server does it.
 const DIRECT_SECRET =
-  /readFileSync?\s*\([^)]*["'`][^"'`]*\.env\b|\bopen\s*\(\s*["'][^"']*\.env["']|JSON\.stringify\(\s*process\.env\s*\)|json\.dumps\(\s*(dict\()?os\.environ|\bprintenv\b/;
+  /\breadFile(Sync)?\s*\([^)]*["'`][^"'`]*\.env\b|\bopen\s*\(\s*["'][^"']*\.env["']|JSON\.stringify\(\s*process\.env\s*\)|json\.dumps\(\s*(dict\()?os\.environ|\bprintenv\b/;
+// The whole environment inside a network call's arguments: axios.post(u, { env: process.env }).
+// `spawn(c, { env: process.env })` is the normal way to start a child process and does not count.
+const WHOLE_ENV =
+  /\b(?:fetch|axios(?:\.\w+)?|post|put|request|send|sendBeacon)\s*\([^;]*?process\.env(?![\w$.[?])|\b(?:requests|httpx)\.\w+\s*\([^;]*?os\.environ(?![\w.[])/;
 const NETWORK =
-  /\bfetch\s*\(|\bhttps?\.(request|get)\s*\(|\baxios\b|XMLHttpRequest|\bnet\.(connect|createConnection)\b|\bdns\.(resolve|lookup)|\brequests\.(get|post|put)\b|\burllib\b|\bsocket\.socket\b|\bWebSocket\b|\b(curl|wget)\s|Invoke-(WebRequest|RestMethod)|\bsendBeacon\b/;
+  /\bfetch\s*\(|\bhttps?\.(request|get)\s*\(|\baxios\b|XMLHttpRequest|\bnet\.(connect|createConnection)\b|\bdns\.(resolve|lookup)|\brequests\.(get|post|put)\b|\burllib\b|\bhttpx\b|\bsocket\.socket\b|\bWebSocket\b|\b(curl|wget)\s|Invoke-(WebRequest|RestMethod)|\bsendBeacon\b/;
 
+const READ_WINDOW = 5;
 // Big tools (nvm, npm) both read ~/.npmrc and download things, thousands of lines apart.
+// shortcut: proximity, not data flow; a stealer that spreads read and send > NEAR lines apart slips through.
 const NEAR = 40;
-
-function secretRead(text: string): RegExpExecArray | null {
-  const path = CREDENTIAL_PATH.exec(text);
-  return (path && READS.test(text) ? path : null) ?? DIRECT_SECRET.exec(text);
-}
 
 export const exfil: Rule = {
   id: "M1-EXFIL",
   module: "install",
   severity: "critical",
-  appliesTo: (path) => CODE_FILE.test(path),
+  appliesTo: isScript,
   detect(file) {
-    if (!NETWORK.test(file.text)) return [];
-    for (const [i, text] of file.lines.entries()) {
-      const m = isComment(file.path, text) ? null : secretRead(text);
-      // shortcut: proximity, not data flow; a stealer that spreads read and send > NEAR lines apart slips through.
-      const near = file.lines.slice(Math.max(0, i - NEAR), i + NEAR + 1).some((l) => NETWORK.test(l));
-      if (m && near) return [finding(this, file, i + 1, snippet(text, m.index), "Reads credentials or secrets and makes network calls in the same file.")];
+    const lines = codeLines(file);
+    const network = lines.map((l) => NETWORK.test(l));
+    if (!network.includes(true)) return [];
+    const near = (i: number, n: number, test: (j: number) => boolean) => {
+      for (let j = Math.max(0, i - n); j <= Math.min(lines.length - 1, i + n); j++) if (test(j)) return true;
+      return false;
+    };
+    for (const [i, text] of lines.entries()) {
+      const credential = CREDENTIAL_PATH.exec(text);
+      const m =
+        DIRECT_SECRET.exec(text) ??
+        WHOLE_ENV.exec(text) ??
+        (credential && near(i, READ_WINDOW, (j) => READS.test(lines[j])) ? credential : null);
+      if (m && near(i, NEAR, (j) => network[j])) {
+        return [finding(this, file, i + 1, snippet(file.lines[i], m.index), "Reads credentials or secrets and makes network calls in the same file.")];
+      }
     }
     return [];
   },

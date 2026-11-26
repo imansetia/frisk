@@ -83,7 +83,7 @@ describe("readTarball", () => {
     await expect(readTarball(Readable.from(padded), { ...LIMITS, maxTotalBytes: 1_000_000 })).rejects.toThrow(/expands/);
   });
 
-  it("reports oversized security-relevant files instead of dropping them silently", async () => {
+  it("lists every oversized file so scan() can flag the ones that matter", async () => {
     const big = " ".repeat(LIMITS.maxFileBytes + 1);
     const archive = await tarGz([
       { name: "r/package.json", body: big },
@@ -91,7 +91,7 @@ describe("readTarball", () => {
       { name: "r/data.json", body: big },
     ]);
     const { oversized, skipped } = await readTarball(Readable.from(archive));
-    expect(oversized.sort()).toEqual([".github/workflows/ci.yml", "package.json"]);
+    expect(oversized.sort()).toEqual([".github/workflows/ci.yml", "data.json", "package.json"]);
     expect(skipped).toBe(3);
   });
 

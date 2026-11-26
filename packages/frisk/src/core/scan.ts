@@ -3,7 +3,7 @@ import { fetchGitHub, parseGitHubUrl } from "./fetch/tarball.js";
 import { RULES } from "./rules/index.js";
 import { entryPoints } from "./rules/install/package-json.js";
 import { score } from "./score.js";
-import { classify } from "./vfs.js";
+import { classify, isSensitivePath } from "./vfs.js";
 import type { Finding, Report, Rule, Severity, SourceFile } from "./types.js";
 
 const DOWNGRADE: Record<Severity, Severity> = { critical: "high", high: "medium", medium: "low", low: "low" };
@@ -18,7 +18,7 @@ export function scanFiles(files: SourceFile[], rules: Rule[] = RULES): Finding[]
     .map((file) => (entries.has(file.path) ? { ...file, context: "source" as const } : file))
     .flatMap((file) =>
       rules
-        .filter((rule) => rule.appliesTo(file.path))
+        .filter((rule) => rule.appliesTo(file))
         .flatMap((rule) => rule.detect(file))
         .map((f) => ({
           ...f,
@@ -29,19 +29,22 @@ export function scanFiles(files: SourceFile[], rules: Rule[] = RULES): Finding[]
     .sort(byPriority);
 }
 
-// A manifest, workflow or agent config past the size limit is never read, so it must not pass as clean.
-const oversizedFindings = (paths: string[]): Finding[] =>
-  paths.map((file) => ({
-    ruleId: "CORE-OVERSIZED",
-    module: "core",
-    severity: "high",
-    file,
-    line: 1,
-    evidence: "",
-    message: "Security-relevant file is too large to scan; it may be padded to hide a payload.",
-    fixable: false,
-    context: classify(file),
-  }));
+// A manifest, workflow, agent config, install-hook target or installer script past the size limit is never read,
+// so it must not pass as clean. Big bundled main/bin files are normal and stay a plain skip.
+const oversizedFindings = (paths: string[], installTargets: Set<string>): Finding[] =>
+  paths
+    .filter((p) => isSensitivePath(p) || installTargets.has(p) || /\.(sh|ps1|bat|cmd)$/i.test(p))
+    .map((file) => ({
+      ruleId: "CORE-OVERSIZED",
+      module: "core",
+      severity: "high",
+      file,
+      line: 1,
+      evidence: "",
+      message: "Security-relevant file is too large to scan; it may be padded to hide a payload.",
+      fixable: false,
+      context: classify(file),
+    }));
 
 /** Scans a GitHub URL or a local folder. Never executes anything from the target. */
 export async function scan(target: string, rules: Rule[] = RULES): Promise<Report> {
@@ -49,7 +52,7 @@ export async function scan(target: string, rules: Rule[] = RULES): Promise<Repor
   const github = parseGitHubUrl(target);
   if (!github && /^[a-z]+:\/\//i.test(target)) throw new Error(`Unsupported or invalid URL (only github.com/owner/repo): ${target}`);
   const loaded = github ? await fetchGitHub(github) : await readLocal(target);
-  const findings = [...oversizedFindings(loaded.oversized), ...scanFiles(loaded.files, rules)].sort(byPriority);
+  const findings = [...oversizedFindings(loaded.oversized, entryPoints(loaded.files, true)), ...scanFiles(loaded.files, rules)].sort(byPriority);
   return {
     target,
     ref: github?.ref,

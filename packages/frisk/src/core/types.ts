@@ -27,7 +27,7 @@ export interface Rule {
   id: string;
   module: Module;
   severity: Severity;
-  appliesTo(path: string): boolean;
+  appliesTo(file: SourceFile): boolean;
   detect(file: SourceFile): Omit<Finding, "context">[];
 }
 
@@ -40,7 +40,7 @@ export interface Patch {
 export interface Loaded {
   files: SourceFile[];
   skipped: number;
-  oversized: string[]; // sensitive files (manifests, workflows, agent configs) skipped for size
+  oversized: string[]; // files skipped for size; scan() decides which of them matter
 }
 
 export interface Report {

@@ -1,0 +1,67 @@
+name: Frisk
+description: Frisk the repo before you install it. Scans install hooks, AI agent and MCP configs, GitHub Actions, secrets and dependencies without running anything from the repo.
+author: imansetia
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  target:
+    description: Folder to scan (after actions/checkout) or a GitHub URL.
+    default: "."
+  fail-under:
+    description: Fail the job if the score is below this number (0-100). DANGEROUS always fails.
+    default: "0"
+  offline:
+    description: "true to skip the OSV vulnerability check (no network beyond the repo itself)."
+    default: "false"
+
+outputs:
+  verdict:
+    description: SAFE, CAUTION or DANGEROUS.
+    value: ${{ steps.scan.outputs.verdict }}
+  score:
+    description: Score from 0 to 100.
+    value: ${{ steps.scan.outputs.score }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build Frisk
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm ci --no-audit --no-fund --ignore-scripts
+        npm run build
+
+    - name: Scan
+      id: scan
+      shell: bash
+      # Inputs reach the script only through env, never pasted into it (see M3-SCRIPT-INJECTION).
+      env:
+        FRISK: ${{ github.action_path }}/packages/frisk/dist/cli/index.js
+        RENDER: ${{ github.action_path }}/packages/frisk/dist/cli/render.js
+        TARGET: ${{ inputs.target }}
+        FAIL_UNDER: ${{ inputs.fail-under }}
+        OFFLINE: ${{ inputs.offline }}
+      run: |
+        set +e
+        flags=(--fail-under "$FAIL_UNDER")
+        if [ "$OFFLINE" = "true" ]; then flags+=(--offline); fi
+        # One scan: the JSON report feeds both the job summary and the step outputs.
+        node "$FRISK" scan "$TARGET" --json "${flags[@]}" > "$RUNNER_TEMP/frisk.json" 2> "$RUNNER_TEMP/frisk.err"
+        code=$?
+        if [ "$code" -eq 2 ]; then
+          { echo "## Frisk could not scan"; echo; echo '```'; cat "$RUNNER_TEMP/frisk.err"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/frisk.err" >&2
+          exit 2
+        fi
+        node --input-type=module -e '
+          import { readFileSync, appendFileSync } from "node:fs";
+          import { pathToFileURL } from "node:url";
+          const { renderMarkdown } = await import(pathToFileURL(process.env.RENDER).href);
+          const report = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/frisk.json", "utf8"));
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, renderMarkdown(report) + "\n");
+          appendFileSync(process.env.GITHUB_OUTPUT, "verdict=" + report.verdict + "\nscore=" + report.score + "\n");
+        '
+        exit $code

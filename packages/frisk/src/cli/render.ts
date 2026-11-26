@@ -42,3 +42,36 @@ export function render(report: Report): string {
   }
   return out.join("\n");
 }
+
+/**
+ * Repo text made inert for Markdown: no HTML, no table breaks, no code spans or links, no @mentions
+ * (a PR comment would notify the named user).
+ */
+const md = (s: string) =>
+  clean(s).replace(/[\\`*_[\]|<>#~@]/g, (c) => (c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === "@" ? "&#64;" : `\\${c}`));
+
+const MD_LIMIT = 50;
+
+/** A Markdown summary for CI job summaries or PR comments. */
+export function renderMarkdown(report: Report): string {
+  const icon = { SAFE: "✅", CAUTION: "⚠️", DANGEROUS: "⛔" }[report.verdict];
+  const out = [
+    `## ${icon} Frisk: ${report.verdict} · ${report.score}/100`,
+    "",
+    `${md(report.target)} · ${report.scannedFiles} files scanned, ${report.skippedFiles} skipped · ${(report.durationMs / 1000).toFixed(1)} s`,
+    "",
+  ];
+  if (doNotInstall(report.findings)) out.push("> **Do not install:** this repo runs attack code on install.", "");
+  if (report.findings.length) {
+    out.push("| Severity | Rule | Location | Finding |", "|---|---|---|---|");
+    for (const f of report.findings.slice(0, MD_LIMIT)) {
+      out.push(`| ${f.severity} | ${f.ruleId} | ${md(f.file)}:${f.line}${f.context === "source" ? "" : ` (${f.context})`} | ${md(f.message)} |`);
+    }
+    if (report.findings.length > MD_LIMIT) out.push("", `…and ${report.findings.length - MD_LIMIT} more (run \`friskr scan --json\` for all).`);
+  } else out.push("No findings.");
+  if (report.notes.length) out.push("", ...report.notes.map((n) => `- ${md(n)}`));
+  if (report.patches.length && !doNotInstall(report.findings)) {
+    out.push("", `${report.patches.length} patch(es) available: \`friskr scan . --patch > fixes.diff\`, then \`git apply fixes.diff\`.`);
+  }
+  return out.join("\n");
+}

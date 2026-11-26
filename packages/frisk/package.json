@@ -17,7 +17,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p ."
+    "build": "tsc -p . && node -e \"require('node:fs').cpSync('src/cli/ui', 'dist/cli/ui', { recursive: true })\""
   },
   "dependencies": {
     "diff": "^9.0.0",

@@ -207,3 +207,32 @@ Status setiap temuan (R-43 s.d. R-55) ada di `docs/REVIEW.md`. 12 temuan diperba
   batasan, dan peran AI (Claude Code sebagai builder, Antigravity sebagai auditor).
 
 **Berikutnya di irisan ini:** `friskr serve` (web lokal) dan GitHub Action, lalu **audit #5**.
+
+## Irisan 5, bagian 2 — `friskr serve` dan GitHub Action (26 Nov 2026) · siap audit #5
+
+**Ada sekarang**
+- **`friskr serve [--port n] [--offline]`** (`src/cli/serve.ts`, UI statis di `src/cli/ui/`) memakai `http` bawaan Node, tanpa framework
+  dan tanpa dependensi baru:
+  - Hanya mendengarkan di 127.0.0.1. Header `Host` harus 127.0.0.1/localhost:port (anti DNS rebinding);
+    `Origin` dan `Sec-Fetch-Site` lintas situs ditolak; hanya GET; maksimal 2 scan bersamaan.
+  - CSP `default-src 'none'; script-src 'self'…` plus nosniff, no-referrer, frame-ancestors 'none', no-store.
+  - UI merender semua teks dari repo dengan `textContent`; karakter kontrol, bidi, dan tak terlihat tampil sebagai penanda `U+XXXX`.
+    Tersedia filter per modul, tab patch dengan diff berwarna dan tombol Copy, serta tampilan ponsel. Sudah diuji di browser.
+  - Build menyalin `src/cli/ui` ke `dist/cli/ui`.
+- **`--markdown`** di CLI dan `renderMarkdown()`: teks dari repo di-escape agar tidak bisa memecah tabel, menyisipkan HTML, membuat link,
+  atau @mention.
+- **GitHub Action** (`action.yml`, composite):
+  - Build dari source dengan `npm ci --ignore-scripts`, satu kali scan JSON, lalu job summary Markdown dan output `verdict`/`score`.
+  - Gagal pada DANGEROUS atau di bawah `fail-under`; error scan ditulis ke summary.
+  - Input hanya lewat `env`. Ada tes yang memastikan `action.yml` lolos aturan Frisk sendiri.
+- README: bagian web lokal dan GitHub Action.
+- Tes: 310 kasus.
+
+**Batasan:** action membangun Frisk dari source setiap kali jalan (sekitar 20–30 dtk) sampai paket npm dipublikasikan.
+Scan folder lokal lewat UI membaca path apa pun yang bisa dibaca pengguna; ini sengaja, karena server hanya bisa diakses dari mesin itu sendiri.
+
+**Fokus audit #5:**
+- Keamanan server lokal: DNS rebinding, CSRF, path, DoS, header.
+- XSS dan spoofing di UI dan Markdown.
+- `action.yml`: injeksi, supply chain, exit code.
+- Akurasi eval dan README.

@@ -50,6 +50,36 @@ Once published to npm this becomes `npx friskr scan <github-url | folder>`.
 
 Exit codes: `0` ok, `1` DANGEROUS or below the threshold, `2` error.
 
+### Web UI on your machine
+
+```sh
+node packages/frisk/dist/cli/index.js serve        # later: npx friskr serve
+```
+
+Opens `http://127.0.0.1:4873`: paste a GitHub URL or a folder path, read the verdict and findings, copy patches. The
+server listens on loopback only, refuses other hosts and cross-site requests, and renders repo text as plain text.
+There is no hosted Frisk: you run it, so the code you scan never passes through anyone else's server.
+
+### GitHub Action
+
+```yaml
+# .github/workflows/frisk.yml
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  frisk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4   # pin to a commit SHA in real use
+      - uses: imansetia/frisk@main  # pin to a commit SHA in real use
+        with:
+          fail-under: 50            # optional; DANGEROUS always fails
+```
+
+The job fails on DANGEROUS (or below `fail-under`), writes a Markdown summary to the job page, and exposes `verdict`
+and `score` as outputs. It runs on your runner; nothing is sent to Frisk's authors.
+
 ## What it checks
 
 | Module | Examples |

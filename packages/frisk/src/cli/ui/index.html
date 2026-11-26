@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frisk</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true">F</span> Frisk</div>
+    <p class="tag">Frisk the repo before you install it. Runs on this machine; nothing from the repo is executed.</p>
+  </header>
+
+  <main>
+    <form id="scan-form" class="scan" autocomplete="off">
+      <label for="target" class="visually-hidden">GitHub URL or folder</label>
+      <input id="target" name="target" type="text" required spellcheck="false"
+             placeholder="https://github.com/owner/repo  or  a folder path">
+      <label class="check"><input id="patch" type="checkbox"> Pin versions for patches</label>
+      <button id="go" type="submit">Scan</button>
+    </form>
+    <p class="examples">Try:
+      <button type="button" class="example" data-target="https://github.com/expressjs/express">expressjs/express</button>
+      <button type="button" class="example" data-target="https://github.com/modelcontextprotocol/servers">modelcontextprotocol/servers</button>
+      <button type="button" class="example" data-target="https://github.com/lodash/lodash">lodash/lodash</button>
+    </p>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section id="result" hidden>
+      <div class="summary">
+        <div id="verdict" class="verdict"></div>
+        <div class="score"><span id="score"></span><small>/100</small></div>
+        <div class="meta">
+          <div id="target-name" class="target-name"></div>
+          <div id="stats" class="stats"></div>
+        </div>
+      </div>
+      <p id="warning" class="warning" hidden></p>
+      <ul id="notes" class="notes"></ul>
+
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-findings" aria-selected="true" aria-controls="panel-findings">Findings</button>
+        <button type="button" role="tab" id="tab-patches" aria-selected="false" aria-controls="panel-patches">Patches</button>
+      </div>
+
+      <div id="panel-findings" role="tabpanel" aria-labelledby="tab-findings">
+        <div id="filters" class="filters" aria-label="Filter by module"></div>
+        <ol id="findings" class="findings"></ol>
+      </div>
+      <div id="panel-patches" role="tabpanel" aria-labelledby="tab-patches" hidden>
+        <p class="hint">Save the diff and apply it with <code>git apply fixes.diff</code>. Frisk never edits your files.</p>
+        <button type="button" id="copy-all" class="secondary">Copy all patches</button>
+        <div id="patches"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">Frisk reads text only: no install, no import, no execution. Checks: install hooks, AI agent and MCP configs, GitHub Actions, secrets, dependencies.</footer>
+</body>
+</html>

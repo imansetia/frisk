@@ -1,0 +1,126 @@
+:root {
+  --bg: #f7f6f3;
+  --panel: #ffffff;
+  --ink: #1b1b1a;
+  --muted: #6b6a66;
+  --line: #e4e2dc;
+  --accent: #1f5f4a;
+  --critical: #b3261e;
+  --high: #c2410c;
+  --medium: #a16207;
+  --low: #64748b;
+  --safe: #1f7a4d;
+  --code: #f1efe9;
+  --add: #e6f4ea;
+  --del: #fde8e6;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141413;
+    --panel: #1c1c1a;
+    --ink: #ecebe6;
+    --muted: #a3a19a;
+    --line: #2e2d2a;
+    --accent: #6fc3a2;
+    --critical: #f28b82;
+    --high: #fb923c;
+    --medium: #facc15;
+    --low: #94a3b8;
+    --safe: #6fd39e;
+    --code: #232320;
+    --add: #17301f;
+    --del: #3a1d1b;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main, .top, .foot { max-width: 960px; margin: 0 auto; padding: 0 20px; }
+.top { padding-top: 36px; }
+.brand { font-weight: 700; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+.mark {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px;
+  background: var(--accent); color: var(--bg); font-size: 18px;
+}
+.tag { color: var(--muted); margin: 6px 0 24px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.scan { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.scan input[type="text"] {
+  flex: 1 1 420px; min-width: 0; padding: 12px 14px; font: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink);
+}
+.scan input[type="text"]:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.check { color: var(--muted); font-size: 14px; display: flex; gap: 6px; align-items: center; }
+button {
+  font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--accent);
+  background: var(--accent); color: var(--bg); padding: 11px 20px; font-weight: 600;
+}
+button:disabled { opacity: 0.6; cursor: progress; }
+button.secondary, .example, .filters button, .tabs button {
+  background: transparent; color: var(--ink); border-color: var(--line); font-weight: 500; padding: 6px 12px;
+}
+.examples { color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.example { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.status { min-height: 1.5em; color: var(--muted); }
+.status.error { color: var(--critical); }
+
+.summary {
+  display: flex; gap: 20px; align-items: center; flex-wrap: wrap;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px;
+}
+.verdict { font-weight: 800; letter-spacing: 0.04em; padding: 8px 14px; border-radius: 8px; color: #fff; }
+.verdict.SAFE { background: var(--safe); }
+.verdict.CAUTION { background: var(--medium); color: #1b1b1a; }
+.verdict.DANGEROUS { background: var(--critical); }
+.score { font-size: 34px; font-weight: 800; }
+.score small { font-size: 15px; color: var(--muted); font-weight: 500; }
+.meta { min-width: 0; flex: 1 1 260px; }
+.target-name { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.stats { color: var(--muted); font-size: 14px; }
+.warning { background: var(--del); border: 1px solid var(--critical); color: var(--ink); border-radius: 10px; padding: 12px 14px; font-weight: 600; }
+.notes { color: var(--muted); font-size: 14px; padding-left: 20px; }
+
+.tabs { display: flex; gap: 8px; margin: 20px 0 12px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.filters button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+.findings { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.finding { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--low); border-radius: 10px; padding: 12px 14px; }
+.finding.critical { border-left-color: var(--critical); }
+.finding.high { border-left-color: var(--high); }
+.finding.medium { border-left-color: var(--medium); }
+.finding .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.sev { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+.sev.critical { color: var(--critical); }
+.sev.high { color: var(--high); }
+.sev.medium { color: var(--medium); }
+.sev.low { color: var(--low); }
+.rule { font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.where { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; }
+.ctx { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; }
+.msg { margin: 6px 0; }
+code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.evidence { display: block; background: var(--code); border-radius: 6px; padding: 6px 8px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.empty { color: var(--muted); }
+
+.hint { color: var(--muted); font-size: 14px; }
+.patch { margin-top: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.patch .bar { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.patch pre { margin: 0; padding: 10px 0; overflow-x: auto; }
+.patch pre span { display: block; padding: 0 12px; white-space: pre; }
+.patch .add { background: var(--add); }
+.patch .del { background: var(--del); }
+.patch .hunk { color: var(--muted); }
+.mark-invisible { background: var(--medium); color: #1b1b1a; border-radius: 3px; padding: 0 2px; font-size: 11px; }
+
+.foot { color: var(--muted); font-size: 13px; padding-top: 40px; padding-bottom: 40px; }
+@media (max-width: 560px) { .score { font-size: 28px; } }

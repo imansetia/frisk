@@ -39,6 +39,16 @@ function rustTestBlocks(file: SourceFile): [number, number][] {
 }
 const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|Pipfile\.lock|Cargo\.lock|go\.sum)$/;
 
+/**
+ * True when real key material follows the BEGIN line (up to END, or the next 4 KB): at least 64 base64 characters.
+ * Docs show `-----BEGIN … KEY-----\n...\n-----END …-----` as a placeholder (upstash/context7).
+ */
+function hasKeyBody(text: string, from: number): boolean {
+  const end = text.indexOf("-----END", from);
+  const body = text.slice(from, end === -1 ? from + 4096 : end).replace(/\\n/g, "");
+  return (body.match(/[A-Za-z0-9+/=]/g)?.length ?? 0) >= 64;
+}
+
 /** Shannon entropy in bits per character; real keys are random, docs examples often are not. */
 const entropy = (s: string) => {
   const counts = new Map<string, number>();
@@ -62,6 +72,7 @@ export const secrets: Rule = {
         const token = m[0];
         const isKey = id === "M3-SECRET-PRIVATE-KEY";
         if (!isKey && (PLACEHOLDER.test(token) || !looksRandom(token) || entropy(token) < 3.5)) return [];
+        if (isKey && !hasKeyBody(file.text, m.index + token.length)) return [];
         if (seen.has(token)) return [];
         seen.add(token);
         const evidence = isKey ? token : mask(token);

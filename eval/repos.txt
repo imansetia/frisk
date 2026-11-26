@@ -1,0 +1,27 @@
+# Popular repos assumed clean: the false-positive benchmark (SPEC §12–13).
+# Targets: 0 DANGEROUS, on average ≤ 1 finding of high or worse per repo.
+expressjs/express
+colinhacks/zod
+vitejs/vite
+facebook/react
+axios/axios
+prettier/prettier
+lodash/lodash
+chalk/chalk
+sindresorhus/slugify
+zloirock/core-js
+nvm-sh/nvm
+psf/requests
+pallets/flask
+fastapi/fastapi
+encode/httpx
+modelcontextprotocol/servers
+modelcontextprotocol/typescript-sdk
+modelcontextprotocol/python-sdk
+microsoft/playwright-mcp
+github/github-mcp-server
+upstash/context7
+anthropics/claude-code
+anthropics/skills
+openai/codex
+obra/superpowers

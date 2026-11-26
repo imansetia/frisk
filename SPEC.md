@@ -51,7 +51,7 @@ jadi **satu verdict sebelum install**, dengan fokus utama pada **rantai pasok AI
                      Patcher (rule-based) ─┤
                      AI triage (opsional) ─┤
                                           ▼
-                              Report (JSON) ──► CLI / Web
+                              Report (JSON) ──► CLI / web lokal (friskr serve) / GitHub Action
 ```
 
 ### 3.1 Fetcher
@@ -211,12 +211,20 @@ npx friskr scan <target> --only agent,actions          # pilih modul
 ```
 Exit code: 0 = SAFE/CAUTION di atas ambang, 1 = gagal ambang/DANGEROUS, 2 = error.
 
-### Web (Next.js di Vercel)
-- `/` — input URL + 3 tombol sample: repo bersih, repo demo berbahaya, repo dengan konfigurasi MCP buruk.
-- `/r/[owner]/[repo]` — hasil: skor, badge verdict, filter modul, kartu temuan (cuplikan + baris disorot),
-  tab Patches (diff merah/hijau + Copy), ringkasan AI jika ada.
-- API: `GET /api/scan?url=…` → `Report`. Batas: 10 scan/menit per IP, cache hasil 10 menit per (repo, SHA).
-- Tidak menyimpan isi repo; hanya cache laporan.
+### Web lokal (`friskr serve`) — keputusan 26 Nov: model self-hosted
+Frisk menyediakan alatnya; pengguna menjalankannya di mesin sendiri. Tidak ada server milik proyek.
+- `friskr serve [--port 3000]` membuka UI di `http://127.0.0.1:<port>` (hanya loopback), memakai `http` bawaan Node,
+  tanpa framework dan tanpa dependensi baru.
+- `/` — input URL/folder + contoh; halaman hasil: skor, badge verdict, filter modul, kartu temuan, tab Patches (diff + Copy).
+- API lokal: `GET /api/scan?target=…` → `Report`. Tidak menyimpan isi repo; laporan hanya di memori.
+- Nilai jual privasi: kode yang dipindai tidak lewat server pihak ketiga selain GitHub (unduhan) dan OSV (nama + versi paket).
+
+### GitHub Action
+- Action di repo ini (`action.yml`) menjalankan `friskr scan` di runner milik pengguna, gagal bila DANGEROUS atau di bawah
+  `fail-under`, dan menulis ringkasan ke job summary.
+
+### Demo untuk juri (opsional)
+- Satu instance demo kecil boleh dipasang menjelang submit (hosting gratis, batas ketat) atau cukup video + `npx friskr`.
 
 ## 9. Tech stack
 
@@ -225,16 +233,16 @@ Exit code: 0 = SAFE/CAUTION di atas ambang, 1 = gagal ambang/DANGEROUS, 2 = erro
 | Monorepo | npm workspaces |
 | Core | TypeScript, `tar-stream`, `yaml`, `diff`, `zod`, `fastest-levenshtein` (ditambah saat modul yang butuh dibangun) |
 | CLI | bawaan Node: `util.parseArgs`, `util.styleText` (tanpa dependensi) |
-| Web | Next.js (App Router), Tailwind CSS |
+| Web | lokal via `friskr serve`: `http` bawaan Node + HTML/CSS/JS statis, tanpa framework |
 | AI (opsional) | `@google/genai` |
 | Test | Vitest |
-| Deploy | Vercel (web), npm (CLI) |
+| Distribusi | npm (`npx friskr`), GitHub Action; tanpa hosting milik proyek |
 
 Versi dikunci saat inisialisasi. Dependensi baru di luar tabel = tanya dulu.
 
 ## 10. Struktur proyek
 
-Satu paket npm `friskr` (core + CLI) agar publish cukup sekali; web mengimpor core lewat workspace.
+Satu paket npm `friskr` (core + CLI + web lokal) agar publish cukup sekali.
 
 ```
 packages/frisk/src/core/
@@ -243,9 +251,9 @@ packages/frisk/src/core/
   rules/        index.ts (registry), install/*.ts, agent/*.ts, actions/*.ts, secrets.ts, deps/*.ts
   score.ts      patch/*.ts      ai/provider.ts, ai/gemini.ts
   scan.ts       ← entry: scan(target) → Report
-packages/frisk/src/cli/   index.ts, render.ts
+packages/frisk/src/cli/   index.ts, render.ts, serve.ts (+ ui/ statis)
 packages/frisk/test/      satu file tes per aturan + score/fetch/zero-execution
-apps/web/                 Next.js
+action.yml                GitHub Action
 fixtures/             repo mini untuk tes (payload jinak)
 eval/                 skrip & daftar repo untuk ukur false positive
 docs/                 AUDIT.md, arsitektur, catatan keputusan
@@ -295,7 +303,7 @@ export const unicodeTags: Rule = {
 | Eval 25 repo populer: rata-rata temuan ≥ high | ≤ 1 per repo |
 | Waktu scan repo ≤ 10 MB via URL (tanpa AI) | < 10 detik |
 | Semua fitur jalan tanpa kunci API | Ya |
-| Web publik + `npx friskr` terpublikasi | Sebelum 20 Des |
+| `npx friskr` terpublikasi, `friskr serve` dan GitHub Action jalan | Sebelum 20 Des |
 
 ## 14. Boundaries
 
@@ -309,7 +317,7 @@ export const unicodeTags: Rule = {
 
 1. Claude membangun per **irisan** (lihat §16). Setiap irisan selesai = tes hijau + ringkasan perubahan di `docs/CHANGELOG.md`.
 2. Pemilik proyek menjalankan audit dengan Antigravity memakai prompt di `docs/AUDIT.md`
-   (fokus: ancaman yang lolos, false positive, pelanggaran zero-execution, keamanan web API).
+   (fokus: ancaman yang lolos, false positive, pelanggaran zero-execution, keamanan server lokal dan output HTML).
 3. Temuan ditulis di `docs/REVIEW.md` (format: file, baris, masalah, saran). Auditor **tidak mengedit kode**.
 4. Claude memperbaiki, menandai temuan sebagai fixed/ditolak + alasan, lalu lanjut ke irisan berikutnya.
 
@@ -321,8 +329,8 @@ export const unicodeTags: Rule = {
 | 29 Nov – 3 Des | M1 lengkap + fixture → **audit #2** |
 | 4–8 Des | M2 lengkap + fixture + patch M2 → **audit #3** |
 | 9–12 Des | M3 + M4 + patch M3 → **audit #4** |
-| 13–16 Des | Web + deploy, eval false positive, tuning |
-| 17–19 Des | AI triage opsional, publish npm → **audit #5 (menyeluruh)** |
+| 13–16 Des | Eval 25 repo, README, `friskr serve`, GitHub Action → **audit #5** (dikerjakan lebih awal, mulai 26 Nov) |
+| 17–19 Des | AI triage opsional, publish npm → **audit #6 (menyeluruh)** |
 | 20–23 Des | Repo demo, video ≤ 3 menit, README, halaman Devpost |
 | 24–25 Des | Cadangan + submit |
 
@@ -332,5 +340,6 @@ export const unicodeTags: Rule = {
    Pengecualian khusus proyek ini (keputusan 26 Nov): Claude (builder) dan Antigravity (auditor) boleh tercatat sebagai
    co-author lewat trailer `Co-Authored-By`, untuk menegaskan alur kerja AI yang juga wajib dicantumkan di Devpost.
    Repo dibuat publik paling lambat saat audit #1 agar Antigravity bisa membaca riwayatnya.
-2. **Hosting:** Vercel sebagai deploy utama. Deployxa sebagai mirror opsional di 20–23 Des jika detail hadiahnya sudah jelas dan sepadan.
+2. **Hosting (diubah 26 Nov):** model self-hosted. Frisk dibagikan sebagai alat (`npx friskr`, `friskr serve`, GitHub Action);
+   pengguna menjalankannya sendiri. Tidak ada Next.js/Vercel. Instance demo untuk juri opsional menjelang submit.
 3. **AI:** `GEMINI_API_KEY` dibuat pemilik proyek menjelang irisan AI (17–19 Des); sebelum itu semua dibangun tanpa AI.

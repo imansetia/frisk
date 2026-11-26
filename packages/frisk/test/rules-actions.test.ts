@@ -28,6 +28,8 @@ const patched = async (text: string, path = WF, resolve?: (r: string, n: string)
 const token = (...parts: string[]) => parts.join("");
 const GH = token("gh", "p_", "Zq8LmW3xR7tK2pVn9cYb", "4HsJ6dFgA1eU5oIw0Tz");
 const AWS = token("AK", "IA", "Q7RZ4MXN2B5KT8VW");
+// Base64 key material generated at runtime, so no key-shaped block sits in the repo.
+const KEY_BODY = `\n${[0, 1, 2].map((i) => Buffer.from(`frisk-test-key-body-${i}-`.repeat(3)).toString("base64")).join("\n")}\n`;
 const OPENAI = token("sk-", "proj-", "Hq3Lx9Pm2Rt7Kv4Nc8Bw", "5Yd1Fz6Gj0Su");
 
 describe("M3-PRT-CHECKOUT", () => {
@@ -111,12 +113,14 @@ describe("M3-SECRET-*", () => {
   });
   it("ignores word-salad placeholders and treats Rust #[cfg(test)] modules as tests", () => {
     expect(run(secrets, 'key = "sk-svcacct-fedramp-synthetic-test-key-for-unit-tests"', "src/auth.rs")).toEqual([]);
-    const rust = `fn main() {}\n#[cfg(test)]\nmod tests {\n  const K: &str = "${GH}";\n  const P: &str = "-----BEGIN PRIVATE KEY-----";\n}\n`;
+    const rust = `fn main() {}\n#[cfg(test)]\nmod tests {\n  const K: &str = "${GH}";\n  const P: &str = "-----BEGIN PRIVATE KEY-----${KEY_BODY}";\n}\n`;
     expect(run(secrets, rust, "src/lib.rs").map((f) => [f.ruleId, f.severity])).toEqual([["M3-SECRET-GITHUB", "high"], ["M3-SECRET-PRIVATE-KEY", "medium"]]);
   });
   it("flags private keys as high (medium in test folders)", () => {
-    expect(run(secrets, "-----BEGIN OPENSSH PRIVATE KEY-----\nb3Blbn...\n", "deploy_key").map((f) => f.severity)).toEqual(["high"]);
-    expect(scanFiles([file("tests/certs/server.key", "-----BEGIN PRIVATE KEY-----\n")], [secrets]).map((f) => f.severity)).toEqual(["medium"]);
+    expect(run(secrets, `-----BEGIN OPENSSH PRIVATE KEY-----${KEY_BODY}-----END OPENSSH PRIVATE KEY-----\n`, "deploy_key").map((f) => f.severity)).toEqual(["high"]);
+    expect(scanFiles([file("tests/certs/server.key", `-----BEGIN PRIVATE KEY-----${KEY_BODY}`)], [secrets]).map((f) => f.severity)).toEqual(["medium"]);
+    // Docs placeholders (upstash/context7) carry no key material.
+    expect(run(secrets, "-----BEGIN OPENSSH PRIVATE KEY-----\n...\n-----END OPENSSH PRIVATE KEY-----\n", "docs/setup.mdx")).toEqual([]);
   });
   it("ignores documentation examples, low-entropy dummies and lockfiles", () => {
     const text = `AKIAIOSFODNN7EXAMPLE\nsk-proj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n${token("gh", "p_", "a".repeat(36))}\n`;

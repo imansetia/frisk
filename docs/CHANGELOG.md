@@ -191,3 +191,19 @@ Status setiap temuan (R-43 s.d. R-55) ada di `docs/REVIEW.md`. 12 temuan diperba
 - **Ditolak sebagian (R-44):** `git fetch` objek PR tidak ditandai, karena hanya membaca objek dan tidak menjalankan apa pun.
   modelcontextprotocol/servers memakai pola ini dengan sengaja. Yang ditandai hanya perintah yang membawa kode PR ke working tree.
 - Tes: 303 kasus. Eval ulang 12 repo: 0 DANGEROUS. Temuan high hanya di core-js (CVE nyata).
+
+## Irisan 5, bagian 1 — eval, README, arah self-hosted (26 Nov 2026)
+
+- **Keputusan pemilik proyek:** model self-hosted. Frisk dibagikan sebagai alat (`npx friskr`, `friskr serve`, GitHub Action)
+  dan tidak ada hosting milik proyek; Next.js/Vercel dibatalkan. SPEC §8–10, §13, §16, dan §17 disesuaikan.
+- **`npm run eval`** (`eval/run.mjs`, `eval/repos.txt`) memindai 25 repo populer dan menulis `eval/RESULTS.md`.
+  `eval/reviewed.json` mencatat verdict DANGEROUS yang sudah ditinjau manusia beserta alasannya.
+- **Hasil:**
+  - 0 DANGEROUS yang tidak terjelaskan; rata-rata 0,20 temuan high per repo; median waktu 5,6 dtk.
+  - lodash: true positive yang ditinjau (fsevents@1.2.2 = MAL-2023-462 di lockfile lamanya). Tetap DANGEROUS (keputusan 26 Nov).
+- **False positive yang diperbaiki:** contoh private key di dokumentasi (`-----BEGIN … KEY-----` berisi `...`) tidak lagi ditandai.
+  Kunci harus punya minimal 64 karakter base64 (upstash/context7).
+- **README** untuk publik dan juri: cara pakai, apa yang diperiksa, verdict, patch, data yang dikirim ke mana,
+  batasan, dan peran AI (Claude Code sebagai builder, Antigravity sebagai auditor).
+
+**Berikutnya di irisan ini:** `friskr serve` (web lokal) dan GitHub Action, lalu **audit #5**.

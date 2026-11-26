@@ -8,7 +8,8 @@
   "scripts": {
     "build": "npm run build -w friskr",
     "typecheck": "tsc -p packages/frisk --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval": "npm run build && node eval/run.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.10",

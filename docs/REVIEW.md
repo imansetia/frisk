@@ -70,7 +70,7 @@ Auditors append findings here (format in `docs/AUDIT.md`). The builder updates `
 - Where: packages/frisk/src/core/score.ts:7-12
 - Scenario: 10 distinct `high` CVEs (`M4-VULN`) reported in `package-lock.json` (or 5 distinct `M2-INLINE-SECRET` keys in `mcp.json`) share `(ruleId, file)` and collapse to a single −20 penalty → `score: 80, verdict: "CAUTION"`, whereas 3 `high` findings across 3 files yield `score: 40, verdict: "DANGEROUS"` (expected: distinct vulnerabilities/secrets in one manifest should accumulate appropriately).
 - Suggestion: Support an optional per-finding dedup key (e.g. package/CVE ID or secret/rule target) so multi-entry manifest rules like `M4-VULN` do not collapse all distinct issues into one penalty.
-- Status: deferred to Irisan 4 (M4): changing dedup changes scoring, which needs owner approval (SPEC §13). Plan: optional per-finding dedup key (e.g. package+CVE) for multi-entry manifest rules.
+- Status: closed by design decision (26 Nov, owner): per-file dedup is kept, and `M4-VULN` is now counted once for the whole repo at its worst severity (capped at high), so a lockfile with many CVEs or a monorepo with many manifests is not pushed to DANGEROUS by stale dependencies. Every CVE is still listed in the report.
 
 ### R-12 [medium] GitHub URLs with query strings, uppercase scheme/host, or unsupported paths fall through to `readLocal` with `ENOENT`
 - Where: packages/frisk/src/core/fetch/tarball.ts:15-21, packages/frisk/src/core/scan.ts:28-29

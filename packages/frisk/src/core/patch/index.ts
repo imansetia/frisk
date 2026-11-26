@@ -1,6 +1,5 @@
 import { createTwoFilesPatch } from "diff";
-import { unpinnedPackages } from "../rules/agent/mcp.js";
-import type { Edit, Finding, FixContext, Patch, Rule, SourceFile } from "../types.js";
+import type { Edit, Finding, FixContext, Lookup, Patch, Rule, SourceFile } from "../types.js";
 import type { ResolveVersion } from "./registry.js";
 
 /** True when the repo itself is hostile: fixing its config would only make it look safe to install. */
@@ -10,9 +9,9 @@ export const doNotInstall = (findings: Finding[]) => findings.some((f) => f.modu
 // (at most one timeout, about 10 s, however many packages there are).
 const MAX_LOOKUPS = 25;
 
-async function resolveAll(files: SourceFile[], resolve: ResolveVersion): Promise<Map<string, string>> {
-  const wanted = new Map<string, { registry: "npm" | "pypi"; name: string }>();
-  for (const file of files) for (const p of unpinnedPackages(file)) wanted.set(`${p.registry}:${p.name}`, p);
+async function resolveAll(wantedList: Lookup[], resolve: ResolveVersion): Promise<Map<string, string>> {
+  const wanted = new Map<string, Lookup>();
+  for (const p of wantedList) wanted.set(`${p.registry}:${p.name}`, p);
   const picked = [...wanted].slice(0, MAX_LOOKUPS);
   const versions = await Promise.all(picked.map(([, p]) => resolve(p.registry, p.name)));
   return new Map(picked.flatMap(([key], i) => (versions[i] ? [[key, versions[i]] as [string, string]] : [])));
@@ -33,8 +32,8 @@ function apply(text: string, edits: (Edit & { ruleId: string })[]): { text: stri
 
 /**
  * Unified diffs for every fixable finding. Every fix is an edit at exact offsets in the original file, so one
- * fix can never touch an unrelated key or server. Nothing is written to disk. Pins for unpinned MCP packages
- * need `resolve` (a registry lookup); without it they are left out.
+ * fix can never touch an unrelated key or server. Nothing is written to disk. Fixes that need online facts
+ * (package versions, action commit SHAs) declare `lookups`; without `resolve` those fixes are left out.
  */
 export async function buildPatches(files: SourceFile[], findings: Finding[], rules: Rule[], resolve?: ResolveVersion): Promise<Patch[]> {
   if (doNotInstall(findings)) return [];
@@ -42,8 +41,10 @@ export async function buildPatches(files: SourceFile[], findings: Finding[], rul
   for (const f of findings) if (f.fixable) byFile.set(f.file, (byFile.get(f.file) ?? new Set()).add(f.ruleId));
   const targets = files.filter((f) => byFile.has(f.path));
 
-  const needsVersions = resolve && targets.some((f) => byFile.get(f.path)!.has("M2-MCP-UNPINNED"));
-  const ctx: FixContext = { versions: needsVersions ? await resolveAll(targets, resolve) : new Map() };
+  const lookups = resolve
+    ? targets.flatMap((f) => rules.filter((r) => r.lookups && byFile.get(f.path)!.has(r.id)).flatMap((r) => r.lookups!(f)))
+    : [];
+  const ctx: FixContext = { versions: resolve && lookups.length ? await resolveAll(lookups, resolve) : new Map() };
 
   const patches: Patch[] = [];
   for (const file of targets) {

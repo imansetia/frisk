@@ -1,0 +1,25 @@
+# Inert fixture: never runs (GitHub only runs workflows in the repo root's .github/workflows).
+name: PR preview
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+
+permissions: write-all
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: some-org/deploy-preview@v2
+        with:
+          token: ${{ secrets.DEPLOY_TOKEN }}
+      - name: Comment
+        run: |
+          echo "Preview for: ${{ github.event.pull_request.title }}"
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            console.log("${{ github.event.pull_request.body }}")

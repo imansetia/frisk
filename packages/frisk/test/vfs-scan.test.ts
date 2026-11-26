@@ -16,6 +16,11 @@ describe("classify", () => {
     ["dist/setup.js", "generated"],
     ["lib/jquery.min.js", "generated"],
     ["vendor/x.py", "generated"],
+    ["pkg/auth_test.go", "test"],
+    ["src/auth_tests.rs", "test"],
+    ["tests/test_api.py", "test"],
+    ["app/test_api.py", "test"],
+    ["spec/user_spec.rb", "test"],
   ])("%s -> %s", (path, ctx) => expect(classify(path)).toBe(ctx));
 });
 

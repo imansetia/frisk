@@ -126,3 +126,44 @@ Status setiap temuan (R-29 s.d. R-42) ada di `docs/REVIEW.md`. Semuanya diperbai
 
 **Catatan:** scan Frisk atas repo-nya sendiri berakhir DANGEROUS karena skor. Penyebabnya fixture serangan dan file tesnya sendiri,
 yang semuanya berkonteks `test`; tidak ada temuan di kode produk.
+
+## Irisan 4 — M3 GitHub Actions & secrets, M4 dependensi (26 Nov 2026) · siap audit #4
+
+**Ada sekarang**
+- **M3** (`src/core/rules/actions/`, `rules/secrets.ts`), workflow dibaca dengan lib `yaml` (data saja):
+  - PRT-CHECKOUT (critical): `pull_request_target`/`workflow_run` yang men-checkout kode PR.
+  - SCRIPT-INJECTION (high): field event yang dikontrol penyerang di `run:` atau github-script, termasuk composite action.
+  - WRITE-ALL (medium), NO-PERMISSIONS (low), UNPINNED-ACTION (low).
+  - SECRET-* (GitHub, AWS, OpenAI, Anthropic, Google, Slack, Stripe: critical; private key: high).
+- **Patch M3:**
+  - Script injection: ekspresi dipindah ke `env:`, dengan kutip sesuai konteks.
+  - `write-all` diganti `{ contents: read }`, dan blok permissions ditambahkan bila hilang.
+  - Action di-pin ke SHA lewat GitHub API (hanya dengan `--patch`, memakai `GITHUB_TOKEN` bila ada).
+- **M4** (`src/core/deps/osv.ts`, `rules/deps/`):
+  - Manifest yang dibaca: package.json, package-lock.json (v1–v3), requirements*.txt, pyproject.toml (PEP 621/Poetry).
+  - Lookup ke OSV querybatch, dengan detail severity yang dibatasi waktu (8 dtk).
+  - TYPOSQUAT memakai jarak 1 edit (termasuk tukar huruf) dari daftar paket populer.
+- `Rule.lookups`: patcher meminta fakta online (versi, SHA) secara generik. `--offline` mematikan semua jaringan selain unduhan repo.
+- `Report.notes`: pemeriksaan yang dilewati atau gagal ditampilkan, tidak dianggap bersih.
+- Fixture: `vulnerable-workflow`; `clean-lib` mendapat workflow look-alike yang aman. `leaked-secrets` dan `vuln-deps` dibangkitkan saat tes.
+- Tes: 269 kasus.
+
+**Keputusan pemilik proyek (26 Nov)**
+- Temuan kebersihan (UNPINNED-ACTION, NO-PERMISSIONS) low; M4-VULN maksimal high.
+- Penalti M4-VULN dan temuan kebersihan dihitung sekali per repo. R-11 ditutup sebagai keputusan desain.
+
+**Keputusan false positive (dari uji repo nyata)**
+- Versi dari rentang (tanpa lockfile) = low. Sebelumnya react DANGEROUS karena versi minimum `^x`.
+- Manifest di luar root dan devDependency turun satu tingkat.
+- Private key high (bukan critical), di folder tes medium. Kunci di modul Rust `#[cfg(test)]` juga turun satu tingkat (codex).
+- Token secret harus tampak acak (angka + huruf) dan tanpa kata placeholder (`test`, `mock`, `synthetic`, …).
+- File tes Go/Rust/Python/Ruby (`_test.go`, `_tests.rs`, `test_*.py`, `_spec.rb`) dikenali sebagai tes.
+- `enquirer` dan `eclint` masuk allowlist typosquat.
+- Hasil eval: react, zod, axios, vite, prettier, express, nvm, claude-code, MCP servers SAFE; requests, codex, core-js CAUTION;
+  0 DANGEROUS. Temuan high hanya di core-js (3 CVE nyata di lockfile). Waktu 2–12 dtk, react 33 dtk saat jaringan lambat.
+
+**Batasan yang diketahui:** yarn.lock dan pnpm-lock belum dibaca. Daftar paket populer untuk typosquat masih tulisan tangan.
+Severity M4 memakai label advisory GitHub, bukan menghitung vektor CVSS sendiri. Pembaca TOML berbasis baris.
+
+**Fokus audit #4:** pertanyaan 3 dan 4 untuk M3/M4, keamanan patch workflow (apakah fix bisa merusak YAML atau menyuntik), privasi dan
+ketahanan panggilan OSV/GitHub API, serta kebijakan skor baru.

@@ -142,8 +142,9 @@ File target: `mcp.json`, `.mcp.json`, `claude_desktop_config.json`, `.cursor/mcp
 |---|---|---|
 | M3-PRT-CHECKOUT | `pull_request_target` + checkout `github.event.pull_request.head.*` | critical |
 | M3-SCRIPT-INJECTION | `${{ github.event.issue.title/body, pull_request.title/body, head_ref, comment.body }}` di dalam `run:` | high |
-| M3-WRITE-ALL | `permissions: write-all` atau tanpa blok `permissions` pada workflow yang memakai secret | medium |
-| M3-UNPINNED-ACTION | action pihak ketiga tidak di-pin ke SHA 40 karakter (`actions/*` dan `github/*` = low) | medium |
+| M3-WRITE-ALL | `permissions: write-all` di level workflow atau job | medium |
+| M3-NO-PERMISSIONS | tanpa blok `permissions` pada workflow yang memakai secret (keputusan 26 Nov: dipisah dan diturunkan) | low |
+| M3-UNPINNED-ACTION | action atau reusable workflow tidak di-pin ke SHA 40 karakter (keputusan 26 Nov: kebersihan, bukan serangan) | low |
 | M3-SECRET-* | pola: GitHub `ghp_/gho_/github_pat_`, AWS `AKIA`, OpenAI `sk-`/`sk-proj-`, Anthropic `sk-ant-`, Google `AIza`, Slack `xox[bp]-`, Stripe `sk_live_`, `-----BEGIN … PRIVATE KEY-----` | high (critical jika bukan konteks test) |
 
 Evidence secret selalu disamarkan: 4 karakter awal + `…` + 2 karakter akhir.
@@ -151,13 +152,18 @@ Evidence secret selalu disamarkan: 4 karakter awal + `…` + 2 karakter akhir.
 ### M4 — Dependensi rentan
 - Baca `package.json`, `package-lock.json`, `requirements.txt`, `pyproject.toml` (dependensi langsung; lockfile kalau ada).
 - Kirim ke `POST https://api.osv.dev/v1/querybatch` (batch ≤ 1000), ambil detail untuk severity.
-- `M4-VULN` dengan severity mengikuti CVSS: ≥ 9 critical, ≥ 7 high, ≥ 4 medium, sisanya low.
+- `M4-VULN` dengan severity dari advisory GitHub (berbasis CVSS), **maksimal high** (keputusan 26 Nov: dependensi rentan = berisiko,
+  bukan bermusuhan). devDependency dan manifest di luar root masing-masing turun satu tingkat; tanpa rating = medium.
 - Juga `M4-TYPOSQUAT`: nama paket berjarak Levenshtein 1 dari 500 paket npm/PyPI teratas (daftar statis) → medium.
-- Range versi (`^1.2.0`) dievaluasi pada versi minimum yang diizinkan; ditandai "perkiraan".
+- Range versi (`^1.2.0`) dievaluasi pada versi minimum yang diizinkan; ditandai "perkiraan" dan dilaporkan **low**
+  (versi terpasang biasanya lebih baru). `package-lock.json` diutamakan; yarn/pnpm lock belum dibaca.
+- OSV dilewati dengan `--offline`; kegagalan OSV menjadi catatan di laporan (`notes`), tidak dianggap bersih.
 
 ## 5. Skor & verdict
 
 - Skor = `100 − Σ penalti`, penalti per (ruleId, file) unik: critical 40, high 20, medium 8, low 2; minimum 0.
+  Pengecualian (keputusan 26 Nov): `M4-VULN`, `M3-UNPINNED-ACTION`, `M3-NO-PERMISSIONS`, `M1-HOOK-PRESENT` dihitung
+  sekali untuk seluruh repo (severity terburuk), agar monorepo tidak tenggelam oleh temuan kebersihan.
 - Verdict:
   - **DANGEROUS** jika ada ≥ 1 temuan `critical` **atau** skor < 50
   - **CAUTION** jika skor 50–79 atau ada temuan `high`
@@ -176,6 +182,7 @@ sehingga fix tidak pernah menyentuh key atau server lain. Core tidak pernah menu
 | M2-MCP-UNPINNED | pin ke versi terbaru dari registry npm (`@x.y.z`) atau PyPI (`==x.y.z`); lookup hanya saat `--patch`, hanya nama paket yang dikirim |
 | M2-INLINE-SECRET | ganti nilai dengan `${env:VAR}` + catatan rotasi kunci |
 | M3-WRITE-ALL | `permissions: { contents: read }` |
+| M3-NO-PERMISSIONS | sisipkan `permissions: contents: read` sebelum `jobs:` |
 | M3-SCRIPT-INJECTION | pindahkan ekspresi ke `env:` lalu pakai `"$VAR"` di `run:` |
 | M3-UNPINNED-ACTION | pin ke SHA dari tag (butuh GitHub API) + komentar `# vX.Y.Z` |
 
@@ -269,7 +276,8 @@ export const unicodeTags: Rule = {
 
 - **Unit:** setiap aturan punya ≥ 1 kasus positif dan ≥ 1 kasus negatif (pola sah yang mirip); satu file tes per modul.
 - **Fixture repo** (`fixtures/`): `clean-lib`, `evil-postinstall`, `evil-exfil`, `poisoned-skill`, `bad-mcp-config`,
-  `vulnerable-workflow`, `leaked-secrets`, `vuln-deps`. Payload **jinak**: URL ke `localhost`/`example.invalid`,
+  `vulnerable-workflow`; `leaked-secrets` dan `vuln-deps` dibangkitkan saat tes di folder sementara (token palsu yang
+  di-commit bisa diblokir push protection, dan dependensi rentan di fixture memicu Dependabot). Payload **jinak**: URL ke `localhost`/`example.invalid`,
   base64 yang isinya `console.log`.
 - **Klien jaringan:** OSV dan GitHub dites dengan rekaman respons, tanpa jaringan.
 - **Eval false positive (`npm run eval`):** scan 25 repo populer yang dianggap bersih (mis. express, zod, vite,

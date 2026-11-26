@@ -13,7 +13,9 @@ export type Limits = typeof LIMITS;
 // Case-insensitive because Windows/macOS folders like NODE_MODULES or Dist are the same folder.
 const SKIP_DIR = /(^|\/)(node_modules|\.git)\//i;
 const GENERATED = /(^|\/)(dist|build|vendor|out)\/|\.min\.(js|mjs|cjs)$|\.map$/i;
-const TEST = /(^|\/)(tests?|__tests__|fixtures?|examples?|samples?)\/|\.example$|(^|\/)\.env\.(example|sample)$|\.(test|spec)\.[cm]?[jt]sx?$/i;
+// Test folders and test-file naming across ecosystems: a.test.ts, a_test.go, a_tests.rs, test_a.py, a_spec.rb.
+const TEST =
+  /(^|\/)(tests?|__tests__|fixtures?|examples?|samples?)\/|\.example$|(^|\/)\.env\.(example|sample)$|\.(test|spec)\.[cm]?[jt]sx?$|_tests?\.(go|rs|py|rb)$|(^|\/)test_[^/]*\.py$|_spec\.rb$|(^|\/)tests\.rs$/i;
 
 // Files whose content decides what runs on install, in CI, or inside an AI agent. Never skipped silently.
 const SENSITIVE =

@@ -31,6 +31,15 @@ export interface Rule {
   detect(file: SourceFile): Omit<Finding, "context">[];
   /** Edits that fix this rule's issues, as offsets into the original `file.text`. Pure; never writes. */
   fix?(file: SourceFile, ctx: FixContext): Edit[];
+  /** Online facts the fix needs (latest versions, commit SHAs); resolved by the patcher only when allowed. */
+  lookups?(file: SourceFile): Lookup[];
+}
+
+export type Registry = "npm" | "pypi" | "github";
+/** npm/pypi: a package name → its latest version. github: "owner/repo@ref" → the commit SHA the ref points to. */
+export interface Lookup {
+  registry: Registry;
+  name: string;
 }
 
 /** Replace `file.text.slice(start, end)` with `text`. */
@@ -41,7 +50,7 @@ export interface Edit {
 }
 
 export interface FixContext {
-  /** Latest published version per package ("npm:name" or "pypi:name"), resolved before fixing. */
+  /** Resolved lookups by "registry:name" (e.g. "npm:pkg" → "1.2.3", "github:o/r@v4" → commit SHA). */
   versions: Map<string, string>;
 }
 
@@ -66,5 +75,7 @@ export interface Report {
   score: number;
   verdict: Verdict;
   patches: Patch[];
+  /** Checks that were skipped or partial, so a clean result is not mistaken for a full one. */
+  notes: string[];
   durationMs: number;
 }

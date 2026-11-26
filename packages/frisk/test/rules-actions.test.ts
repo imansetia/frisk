@@ -1,0 +1,152 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { buildPatches } from "../src/core/patch/index.js";
+import { noPermissions, writeAllPermissions } from "../src/core/rules/actions/permissions.js";
+import { prtCheckout } from "../src/core/rules/actions/prt-checkout.js";
+import { scriptInjection } from "../src/core/rules/actions/script-injection.js";
+import { unpinnedAction } from "../src/core/rules/actions/unpinned-action.js";
+import { RULES } from "../src/core/rules/index.js";
+import { secrets } from "../src/core/rules/secrets.js";
+import { scan, scanFiles } from "../src/core/scan.js";
+import type { Rule } from "../src/core/types.js";
+import { toSourceFile } from "../src/core/vfs.js";
+
+const file = (path: string, text: string) => toSourceFile(path, Buffer.from(text))!;
+const WF = ".github/workflows/ci.yml";
+const run = (rule: Rule, text: string, path = WF) => {
+  const f = file(path, text);
+  return rule.appliesTo(f) ? rule.detect(f) : [];
+};
+const patched = async (text: string, path = WF, resolve?: (r: string, n: string) => Promise<string | null>) => {
+  const files = [file(path, text)];
+  const [p] = await buildPatches(files, scanFiles(files), RULES, resolve as never);
+  return p?.diff ?? "";
+};
+// Assembled at runtime so no token-shaped string sits in the repo (push protection, secret scanners).
+const token = (...parts: string[]) => parts.join("");
+const GH = token("gh", "p_", "Zq8LmW3xR7tK2pVn9cYb", "4HsJ6dFgA1eU5oIw0Tz");
+const AWS = token("AK", "IA", "Q7RZ4MXN2B5KT8VW");
+const OPENAI = token("sk-", "proj-", "Hq3Lx9Pm2Rt7Kv4Nc8Bw", "5Yd1Fz6Gj0Su");
+
+describe("M3-PRT-CHECKOUT", () => {
+  const wf = (on: string, ref: string) => `on: ${on}\njobs:\n  a:\n    runs-on: x\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          ref: ${ref}\n`;
+  it("flags checking out PR code in privileged triggers", () => {
+    expect(run(prtCheckout, wf("pull_request_target", "${{ github.event.pull_request.head.sha }}")).map((f) => f.line)).toEqual([8]);
+    expect(run(prtCheckout, wf("[workflow_run]", "${{ github.event.workflow_run.head_sha }}"))).toHaveLength(1);
+    expect(run(prtCheckout, "on: pull_request_target\njobs:\n  a:\n    steps:\n      - run: gh pr checkout ${{ github.event.number }}\n")).toHaveLength(1);
+  });
+  it("ignores pull_request (no secrets for forks) and base-branch checkouts", () => {
+    expect(run(prtCheckout, wf("pull_request", "${{ github.event.pull_request.head.sha }}"))).toEqual([]);
+    expect(run(prtCheckout, wf("pull_request_target", "main"))).toEqual([]);
+  });
+});
+
+describe("M3-SCRIPT-INJECTION", () => {
+  it.each([
+    "github.event.issue.title",
+    "github.event.comment.body",
+    "github.head_ref",
+    "github.event.pull_request.head.ref",
+    "github.event.head_commit.message",
+  ])("flags ${{ %s }} in run", (expr) => {
+    expect(run(scriptInjection, `on: issues\njobs:\n  a:\n    steps:\n      - run: echo \${{ ${expr} }}\n`)).toHaveLength(1);
+  });
+  it("ignores trusted contexts and env indirection", () => {
+    const text = "on: push\njobs:\n  a:\n    steps:\n      - run: echo ${{ github.sha }} ${{ secrets.X }}\n      - env:\n          T: ${{ github.event.issue.title }}\n        run: echo \"$T\"\n";
+    expect(run(scriptInjection, text)).toEqual([]);
+  });
+  it("also checks composite actions and github-script", () => {
+    expect(run(scriptInjection, "runs:\n  using: composite\n  steps:\n    - run: echo ${{ github.head_ref }}\n      shell: bash\n", "action.yml")).toHaveLength(1);
+    expect(run(scriptInjection, "on: issues\njobs:\n  a:\n    steps:\n      - uses: actions/github-script@v7\n        with:\n          script: console.log('${{ github.event.issue.body }}')\n")).toHaveLength(1);
+  });
+  it("patches by moving the value into env, quoting by context", async () => {
+    const text = 'on: issues\njobs:\n  a:\n    steps:\n      - run: |\n          echo "Title: ${{ github.event.issue.title }}"\n          echo ${{ github.event.issue.title }}\n';
+    const diff = await patched(text);
+    expect(diff).toContain('+          echo "Title: ${ISSUE_TITLE}"');
+    expect(diff).toContain('+          echo "$ISSUE_TITLE"');
+    expect(diff).toContain("+        env:\n+          ISSUE_TITLE: ${{ github.event.issue.title }}");
+  });
+  it("adds to an existing env block", async () => {
+    const text = "on: issues\njobs:\n  a:\n    steps:\n      - env:\n          A: b\n        run: echo ${{ github.event.issue.body }}\n";
+    const diff = await patched(text);
+    expect(diff).toContain("+          ISSUE_BODY: ${{ github.event.issue.body }}");
+  });
+});
+
+describe("M3-WRITE-ALL / M3-NO-PERMISSIONS", () => {
+  it("flags write-all (medium) and a missing block on a workflow with secrets (low)", () => {
+    expect(run(writeAllPermissions, "on: push\npermissions: write-all\njobs:\n  a:\n    steps: []\n").map((f) => f.severity)).toEqual(["medium"]);
+    expect(run(noPermissions, "on: push\njobs:\n  a:\n    steps:\n      - run: x\n        env:\n          T: ${{ secrets.NPM }}\n").map((f) => f.severity)).toEqual(["low"]);
+  });
+  it("ignores workflows that set permissions or only use GITHUB_TOKEN", () => {
+    expect(run(noPermissions, "on: push\npermissions:\n  contents: read\njobs:\n  a:\n    steps:\n      - run: ${{ secrets.NPM }}\n")).toEqual([]);
+    expect(run(noPermissions, "on: push\njobs:\n  a:\n    steps:\n      - run: ${{ secrets.GITHUB_TOKEN }}\n")).toEqual([]);
+  });
+});
+
+describe("M3-UNPINNED-ACTION", () => {
+  const sha = "11bd71901bbe5b1630ceea73d27597364c9af683";
+  it("flags tags and branches, low severity, not SHAs or local actions", () => {
+    const text = `on: push\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4\n      - uses: org/act/sub@main\n      - uses: org/x@${sha}\n      - uses: ./local\n  b:\n    uses: org/wf/.github/workflows/r.yml@v1\n`;
+    expect(run(unpinnedAction, text).map((f) => [f.evidence, f.severity])).toEqual([
+      ["actions/checkout@v4", "low"], ["org/act/sub@main", "low"], ["org/wf/.github/workflows/r.yml@v1", "low"],
+    ]);
+  });
+  it("pins to the SHA the tag resolves to and keeps the tag as a comment", async () => {
+    const diff = await patched("on: push\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4\n", WF, async (r, n) => (r === "github" && n === "actions/checkout@v4" ? sha : null));
+    expect(diff).toContain(`+      - uses: actions/checkout@${sha} # v4`);
+  });
+});
+
+describe("M3-SECRET-*", () => {
+  it("flags known token formats, masked, critical in source and high in tests", () => {
+    const found = run(secrets, `const a = "${GH}";\nAWS=${AWS}\nkey = "${OPENAI}"\n`, "src/config.js");
+    expect(found.map((f) => [f.ruleId, f.line, f.severity])).toEqual([
+      ["M3-SECRET-OPENAI", 3, "critical"], ["M3-SECRET-GITHUB", 1, "critical"], ["M3-SECRET-AWS", 2, "critical"],
+    ]);
+    expect(found.map((f) => f.evidence).join(" ")).not.toContain(GH.slice(6, -3));
+    expect(scanFiles([file("test/a.js", `x = "${GH}"`)], [secrets]).map((f) => f.severity)).toEqual(["high"]);
+  });
+  it("ignores word-salad placeholders and treats Rust #[cfg(test)] modules as tests", () => {
+    expect(run(secrets, 'key = "sk-svcacct-fedramp-synthetic-test-key-for-unit-tests"', "src/auth.rs")).toEqual([]);
+    const rust = `fn main() {}\n#[cfg(test)]\nmod tests {\n  const K: &str = "${GH}";\n  const P: &str = "-----BEGIN PRIVATE KEY-----";\n}\n`;
+    expect(run(secrets, rust, "src/lib.rs").map((f) => [f.ruleId, f.severity])).toEqual([["M3-SECRET-GITHUB", "high"], ["M3-SECRET-PRIVATE-KEY", "medium"]]);
+  });
+  it("flags private keys as high (medium in test folders)", () => {
+    expect(run(secrets, "-----BEGIN OPENSSH PRIVATE KEY-----\nb3Blbn...\n", "deploy_key").map((f) => f.severity)).toEqual(["high"]);
+    expect(scanFiles([file("tests/certs/server.key", "-----BEGIN PRIVATE KEY-----\n")], [secrets]).map((f) => f.severity)).toEqual(["medium"]);
+  });
+  it("ignores documentation examples, low-entropy dummies and lockfiles", () => {
+    const text = `AKIAIOSFODNN7EXAMPLE\nsk-proj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n${token("gh", "p_", "a".repeat(36))}\n`;
+    expect(run(secrets, text, "README.md")).toEqual([]);
+    expect(secrets.appliesTo(file("package-lock.json", "{}"))).toBe(false);
+  });
+});
+
+describe("fixtures", () => {
+  const root = join(import.meta.dirname, "../../../fixtures");
+  it("vulnerable-workflow trips every workflow rule", async () => {
+    const report = await scan(join(root, "vulnerable-workflow"), RULES, { osv: null });
+    expect([...new Set(report.findings.map((f) => f.ruleId))].sort()).toEqual(["M3-NO-PERMISSIONS", "M3-PRT-CHECKOUT", "M3-SCRIPT-INJECTION", "M3-UNPINNED-ACTION", "M3-WRITE-ALL"]);
+    expect(report.verdict).toBe("DANGEROUS");
+  });
+  it("clean-lib's safe workflow look-alike raises nothing", async () => {
+    const report = await scan(join(root, "clean-lib"), RULES, { osv: null });
+    expect(report.findings).toEqual([]);
+    expect(report.notes).toEqual(["Dependency vulnerability check skipped (offline)."]);
+  });
+  it("leaked-secrets (built at test time) is DANGEROUS", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "frisk-secrets-"));
+    try {
+      await writeFile(join(dir, "config.js"), `module.exports = { github: "${GH}", openai: "${OPENAI}" };\n`);
+      await writeFile(join(dir, ".env"), `AWS_ACCESS_KEY_ID=${AWS}\n`);
+      const report = await scan(dir, RULES, { osv: null });
+      expect([...new Set(report.findings.map((f) => f.ruleId))].sort()).toEqual(["M3-SECRET-AWS", "M3-SECRET-GITHUB", "M3-SECRET-OPENAI"]);
+      expect(report.verdict).toBe("DANGEROUS");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

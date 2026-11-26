@@ -1,3 +1,4 @@
+import { type OsvClient, osvApi, vulnFindings } from "./deps/osv.js";
 import { readLocal } from "./fetch/local.js";
 import { fetchGitHub, parseGitHubUrl } from "./fetch/tarball.js";
 import { buildPatches } from "./patch/index.js";
@@ -49,8 +50,29 @@ const oversizedFindings = (paths: string[], installTargets: Set<string>): Findin
     }));
 
 export interface ScanOptions {
-  /** Looks up latest versions on npm/PyPI so unpinned MCP packages get a pin patch. Off by default (network). */
+  /** Online lookups for patches (npm/PyPI versions, action commit SHAs). Off by default (network). */
   resolveVersions?: ResolveVersion;
+  /** Vulnerability database for M4-VULN. Default: the public OSV.dev API; null skips the check (offline). */
+  osv?: OsvClient | null;
+}
+
+/** M4-VULN findings with file context and the usual test/generated downgrade, plus notes on what was skipped. */
+async function dependencyFindings(files: SourceFile[], osv: OsvClient | null): Promise<{ findings: Finding[]; notes: string[] }> {
+  if (!osv) return { findings: [], notes: ["Dependency vulnerability check skipped (offline)."] };
+  try {
+    const { findings, notes } = await vulnFindings(files, osv);
+    const context = new Map(files.map((f) => [f.path, f.context]));
+    return {
+      findings: findings.map((f) => {
+        const ctx = context.get(f.file) ?? "source";
+        return { ...f, context: ctx, severity: ctx === "source" ? f.severity : DOWNGRADE[f.severity] };
+      }),
+      notes,
+    };
+  } catch (err) {
+    // A failed lookup must not read as "no vulnerabilities".
+    return { findings: [], notes: [`Dependency vulnerability check failed: ${err instanceof Error ? err.message : String(err)}`] };
+  }
 }
 
 /** Scans a GitHub URL or a local folder. Never executes anything from the target. */
@@ -59,7 +81,12 @@ export async function scan(target: string, rules: Rule[] = RULES, options: ScanO
   const github = parseGitHubUrl(target);
   if (!github && /^[a-z]+:\/\//i.test(target)) throw new Error(`Unsupported or invalid URL (only github.com/owner/repo): ${target}`);
   const loaded = github ? await fetchGitHub(github) : await readLocal(target);
-  const findings = [...oversizedFindings(loaded.oversized, entryPoints(loaded.files, true)), ...scanFiles(loaded.files, rules)].sort(byPriority);
+  const deps = await dependencyFindings(loaded.files, options.osv === undefined ? osvApi : options.osv);
+  const findings = [
+    ...oversizedFindings(loaded.oversized, entryPoints(loaded.files, true)),
+    ...scanFiles(loaded.files, rules),
+    ...deps.findings,
+  ].sort(byPriority);
   return {
     target,
     ref: github?.ref,
@@ -68,6 +95,7 @@ export async function scan(target: string, rules: Rule[] = RULES, options: ScanO
     findings,
     ...score(findings),
     patches: await buildPatches(loaded.files, findings, rules, options.resolveVersions),
+    notes: deps.notes,
     durationMs: Math.round(performance.now() - started),
   };
 }

@@ -33,6 +33,8 @@ export function render(report: Report): string {
     );
   }
   out.push("");
+  for (const note of report.notes ?? []) out.push(styleText("dim", `Note: ${clean(note)}`));
+  if (report.notes?.length) out.push("");
   if (doNotInstall(report.findings)) {
     out.push(styleText(["bold", "red"], "Do not install: this repo runs attack code on install. No patches are offered."), "");
   } else if (report.patches.length) {

@@ -105,6 +105,7 @@ export const mcpUnpinned: Rule = {
         `MCP server "${p.server.name}" runs whatever version of ${p.name} is newest at launch; a hijacked release runs with your permissions.`),
     );
   },
+  lookups: (file) => unpinnedPackages(file).map((p) => ({ registry: p.registry, name: p.name })),
   fix(file, ctx) {
     return edits(
       unpinnedPackages(file).map((p) => {

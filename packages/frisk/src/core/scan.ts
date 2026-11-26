@@ -1,5 +1,7 @@
 import { readLocal } from "./fetch/local.js";
 import { fetchGitHub, parseGitHubUrl } from "./fetch/tarball.js";
+import { buildPatches } from "./patch/index.js";
+import type { ResolveVersion } from "./patch/registry.js";
 import { RULES } from "./rules/index.js";
 import { entryPoints } from "./rules/install/package-json.js";
 import { score } from "./score.js";
@@ -46,8 +48,13 @@ const oversizedFindings = (paths: string[], installTargets: Set<string>): Findin
       context: classify(file),
     }));
 
+export interface ScanOptions {
+  /** Looks up latest versions on npm/PyPI so unpinned MCP packages get a pin patch. Off by default (network). */
+  resolveVersions?: ResolveVersion;
+}
+
 /** Scans a GitHub URL or a local folder. Never executes anything from the target. */
-export async function scan(target: string, rules: Rule[] = RULES): Promise<Report> {
+export async function scan(target: string, rules: Rule[] = RULES, options: ScanOptions = {}): Promise<Report> {
   const started = performance.now();
   const github = parseGitHubUrl(target);
   if (!github && /^[a-z]+:\/\//i.test(target)) throw new Error(`Unsupported or invalid URL (only github.com/owner/repo): ${target}`);
@@ -60,7 +67,7 @@ export async function scan(target: string, rules: Rule[] = RULES): Promise<Repor
     skippedFiles: loaded.skipped,
     findings,
     ...score(findings),
-    patches: [],
+    patches: await buildPatches(loaded.files, findings, rules, options.resolveVersions),
     durationMs: Math.round(performance.now() - started),
   };
 }

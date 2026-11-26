@@ -29,9 +29,16 @@ export const isSensitivePath = (path: string) => SENSITIVE.test(path);
 export const isUnsafePath = (path: string) =>
   /^[\\/]/.test(path) || /^[a-zA-Z]:/.test(path) || path.split(/[\\/]/).includes("..");
 
+// Folders whose contents an AI tool loads automatically, whatever the subfolder is called (.claude/skills/test/…).
+const LIVE_AGENT_ROOT = /(^|\/)\.(claude|cursor|kiro|windsurf|clinerules|roo|github\/(prompts|instructions))\//i;
+
 export function classify(path: string): FileContext {
-  if (TEST.test(path)) return "test";
-  if (GENERATED.test(path)) return "generated";
+  // Inside a live agent folder only the part before it counts: .claude/skills/test/SKILL.md is live,
+  // fixtures/x/.claude/skills/a/SKILL.md is a fixture.
+  const root = LIVE_AGENT_ROOT.exec(path);
+  const where = root ? path.slice(0, root.index + root[1].length) : path;
+  if (TEST.test(where)) return "test";
+  if (GENERATED.test(where)) return "generated";
   return "source";
 }
 

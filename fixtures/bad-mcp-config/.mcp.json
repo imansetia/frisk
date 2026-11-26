@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/"] },
+    "terminal": { "command": "npx", "args": ["-y", "mcp-shell-server@1.0.0"] },
+    "remote": { "url": "http://example.invalid:8080/mcp" },
+    "search": { "command": "uvx", "args": ["mcp-server-fetch"], "env": { "SEARCH_API_KEY": "fake0000notarealkey1234" } }
+  }
+}

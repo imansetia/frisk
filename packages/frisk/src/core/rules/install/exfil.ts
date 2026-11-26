@@ -10,7 +10,7 @@ const READS =
   /\breadFile(Sync)?\b|\bcreateReadStream\b|\bopen\s*\(|\.read_(text|bytes)\s*\(|\bcat\s|Get-Content|\bhomedir\b|Path\.home\b|expanduser|~[\\/]|\$HOME\b|\$\{?HOME\}?|USERPROFILE|APPDATA|process\.env\.HOME|os\.environ\[["']HOME/;
 // Reading a .env file as raw text, or dumping every env var. Plain dotenv loading is not here: every web server does it.
 const DIRECT_SECRET =
-  /\breadFile(Sync)?\s*\([^)]*["'`][^"'`]*\.env\b|\bopen\s*\(\s*["'][^"']*\.env["']|JSON\.stringify\(\s*process\.env\s*\)|json\.dumps\(\s*(dict\()?os\.environ|\bprintenv\b/;
+  /\breadFile(Sync)?\s*\([^)]*["'`][^"'`]*\.env\b|\bopen\s*\(\s*["'][^"']*\.env["']|JSON\.stringify\(\s*process\.env\s*\)|json\.dumps\(\s*(dict\()?os\.environ|\bprintenv\b(?!\s+[A-Za-z_])/; // `printenv VAR` prints one var
 // The whole environment inside a network call's arguments: axios.post(u, { env: process.env }).
 // `spawn(c, { env: process.env })` is the normal way to start a child process and does not count.
 const WHOLE_ENV =

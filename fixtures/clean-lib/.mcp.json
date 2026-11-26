@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "docs": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2025.1.1", "./docs"] },
+    "github": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github@2025.1.1"], "env": { "GITHUB_TOKEN": "${GITHUB_TOKEN}" } },
+    "remote": { "url": "https://mcp.example.com/sse" },
+    "local": { "url": "http://localhost:3000/mcp" }
+  }
+}

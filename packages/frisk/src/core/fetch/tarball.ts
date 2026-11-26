@@ -17,7 +17,7 @@ const GITHUB_URL =
   /^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/tree\/([^#?\s]+?))?\/?(?:\?[^#\s]*)?(?:#(\S+))?$/i;
 
 const DOT_SEGMENT = (s: string) => s === "." || s === "..";
-const FETCH_TIMEOUT_MS = 60_000;
+const FETCH_TIMEOUT_MS = 120_000; // a 50 MB archive on a slow link
 
 export function parseGitHubUrl(input: string): GitHubTarget | null {
   const m = input.trim().match(GITHUB_URL);
@@ -34,15 +34,20 @@ export async function fetchGitHub(target: GitHubTarget, limits: Limits = LIMITS)
   const ref = target.ref.split("/").map(encodeURIComponent).join("/");
   const url = new URL(`https://codeload.github.com/${target.owner}/${target.repo}/tar.gz/${ref}`);
   if (!url.pathname.startsWith(`/${target.owner}/${target.repo}/tar.gz/`)) throw new Error("Invalid GitHub target");
-  // The signal also aborts the body stream, so a stalled transfer cannot hang the scan.
-  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-  if (res.status === 404) throw new Error(`Repository or ref not found: ${target.owner}/${target.repo}@${target.ref}`);
-  if (!res.ok || !res.body) throw new Error(`GitHub returned HTTP ${res.status}`);
-  if (Number(res.headers.get("content-length")) > limits.maxArchiveBytes) {
-    await res.body.cancel();
-    throw new Error(`Archive is larger than ${limits.maxArchiveBytes / 1_000_000} MB`);
+  try {
+    // The signal also aborts the body stream, so a stalled transfer cannot hang the scan.
+    const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    if (res.status === 404) throw new Error(`Repository or ref not found: ${target.owner}/${target.repo}@${target.ref}`);
+    if (!res.ok || !res.body) throw new Error(`GitHub returned HTTP ${res.status}`);
+    if (Number(res.headers.get("content-length")) > limits.maxArchiveBytes) {
+      await res.body.cancel();
+      throw new Error(`Archive is larger than ${limits.maxArchiveBytes / 1_000_000} MB`);
+    }
+    return await readTarball(Readable.fromWeb(res.body as WebReadableStream), limits);
+  } catch (err) {
+    if (err instanceof Error && err.name === "TimeoutError") throw new Error(`Download timed out after ${FETCH_TIMEOUT_MS / 1000} s`);
+    throw err;
   }
-  return readTarball(Readable.fromWeb(res.body as WebReadableStream), limits);
 }
 
 /** Counts bytes flowing through and fails once they pass `max`. */

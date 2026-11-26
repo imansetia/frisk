@@ -66,3 +66,63 @@ Status setiap temuan (R-14 s.d. R-28) ada di `docs/REVIEW.md`. Semuanya diperbai
 
 **Batasan yang masih diketahui:** EXFIL berbasis kedekatan ±40 baris; panggilan `subprocess` multi-baris di `setup.py`;
 regex literal dibedakan dari pembagian secara heuristik.
+
+## Irisan 3 — M2 AI agent & MCP + patcher (26 Nov 2026) · siap audit #3
+
+**Ada sekarang**
+- 12 aturan M2 di `src/core/rules/agent/`:
+  - Unicode: UNICODE-TAGS, BIDI, ZERO-WIDTH.
+  - File instruksi agen: INJECTION-PHRASE, SECRET-READ-INSTR, HIDDEN-HTML.
+  - Config MCP (JSON/JSONC; `mcpServers`, `servers`, `mcp.servers`): MCP-FS-ROOT, MCP-UNPINNED, MCP-SHELL, MCP-REMOTE-HTTP, INLINE-SECRET.
+  - Claude Code settings: CLAUDE-ALLOW-ALL.
+- Patcher (`src/core/patch/`):
+  - `Rule.fix(text) → text` murni, dirangkai per file menjadi unified diff dengan lib `diff`.
+  - Patch offline: menghapus karakter tersembunyi, mengganti root filesystem dengan `${workspaceFolder}` atau `.`, mengganti secret inline dengan `${env:VAR}` atau `${VAR}`.
+  - Pin versi lewat npm/PyPI hanya dengan `--patch`; nama paket divalidasi sebelum masuk URL.
+  - Repo dengan temuan M1 critical tidak diberi patch ("Do not install").
+- CLI:
+  - `--patch` mencetak diff ke stdout (`> fixes.diff`), ringkasannya ke stderr.
+  - Render menetralkan escape ANSI, karakter kontrol, bidi, dan tag dari isi repo.
+- Fixture baru: `poisoned-skill`, `bad-mcp-config`. Look-alike yang sah ditambahkan ke `clean-lib`.
+- Timeout unduhan dinaikkan ke 120 dtk, dengan pesan error yang jelas.
+- Tes: 168 kasus.
+
+**Keputusan false positive (dari uji repo nyata)**
+- BIDI tidak memeriksa file tes kode (claude-code menyimpan karakter bidi sebagai data uji).
+- HIDDEN-HTML mengabaikan komentar di dalam code span/blok Markdown.
+- `printenv VAR` bukan dump env, dan atribut Rust `#![...]` bukan shebang (codex).
+- EXFIL-ENDPOINT mengabaikan rentang CGNAT 100.64/10 dan subdomain `example.` (cline).
+- Hasil: anthropics/claude-code, anthropics/skills, modelcontextprotocol/servers, github/github-mcp-server, openai/codex,
+  wshobson/agents, express, vite, react semuanya SAFE; cline SAFE 82 (temuan medium berupa endpoint contoh).
+
+**Ditunda:** `--write` (menerapkan patch ke disk) menunggu keputusan pemilik proyek, karena guard zero-exec melarang `src/` menulis file.
+
+**Batasan yang diketahui:**
+- INJECTION-PHRASE dan SECRET-READ-INSTR berbasis frasa dan kedekatan baris (±3), jadi parafrase bisa lolos. Ini bagian AI triage nanti.
+- Parser JSONC menghapus koma di akhir dengan regex.
+
+**Fokus audit #3:** pertanyaan 3 dan 4 untuk aturan M2, keamanan patcher (apakah patch bisa disalahgunakan atau merusak config), serta sanitasi output CLI.
+
+## Perbaikan audit #3 (26 Nov 2026)
+
+Status setiap temuan (R-29 s.d. R-42) ada di `docs/REVIEW.md`. Semuanya diperbaiki.
+- **Patcher berbasis offset (R-37):** locator JSONC kecil (`rules/json.ts`) mencari nilai di path yang tepat. `Rule.fix` sekarang
+  mengembalikan `Edit[]`, sehingga patch tidak lagi mengubah key atau server lain dan nilai dengan escape bisa ditangani.
+  Lookup registry di-dedup, dibatasi 25, dan berjalan paralel (R-38).
+- **Cakupan:**
+  - Lokasi config MCP baru: `.vscode/settings.json`, Zed, `.claude.json`, Windsurf, Cline (R-29).
+  - Varian runner/spec, kode inline, secret di args/URL, dan bentuk root lain (R-30).
+  - Setting Claude Code yang berisiko (R-31).
+  - Karakter tak terlihat di dalam kata, serta bidi di `package.json`/workflow (R-32).
+  - Komentar tersembunyi, elemen `display:none`, dan frasa yang terpotong baris (R-33).
+- **False positive:** `PATH`/`AUTH_MODE` (R-34), `cmd /c npx` (R-35), dan `<system>` di blok kode (R-36).
+- **Output:** semua evidence melewati `redactSecrets()` (R-40). `clean()` menetralkan newline dan pemisah baris, juga di pesan error (R-39).
+- **Konteks:** folder agen yang aktif (`.claude/` dll.) tidak bisa diturunkan severity-nya lewat nama subfolder (R-41). Nomor baris diambil dari path JSON (R-42).
+- **Dari scan-diri (dogfooding):**
+  - Isi regex literal di JS/TS dikosongkan dari tampilan kode, karena pola aturan Frisk sendiri sempat terbaca sebagai M1-EXFIL critical.
+  - `package.json` milik fixture tidak lagi mempromosikan entry point.
+- **Penjaga baru:** tes yang melarang karakter tak terlihat atau bidi mentah di `src/` dan `test/`. Tool penulis file sempat mengubah escape `\uXXXX` menjadi karakter mentah.
+- Tes: 208 kasus. Repo agen nyata (claude-code, skills, MCP servers, github-mcp-server, codex, superpowers, context7, wshobson/agents) tetap SAFE.
+
+**Catatan:** scan Frisk atas repo-nya sendiri berakhir DANGEROUS karena skor. Penyebabnya fixture serangan dan file tesnya sendiri,
+yang semuanya berkonteks `test`; tidak ada temuan di kode produk.

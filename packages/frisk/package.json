@@ -20,6 +20,7 @@
     "build": "tsc -p ."
   },
   "dependencies": {
+    "diff": "^9.0.0",
     "tar-stream": "^3.3.0"
   }
 }

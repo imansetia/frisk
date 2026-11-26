@@ -29,6 +29,20 @@ export interface Rule {
   severity: Severity;
   appliesTo(file: SourceFile): boolean;
   detect(file: SourceFile): Omit<Finding, "context">[];
+  /** Edits that fix this rule's issues, as offsets into the original `file.text`. Pure; never writes. */
+  fix?(file: SourceFile, ctx: FixContext): Edit[];
+}
+
+/** Replace `file.text.slice(start, end)` with `text`. */
+export interface Edit {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface FixContext {
+  /** Latest published version per package ("npm:name" or "pypi:name"), resolved before fixing. */
+  versions: Map<string, string>;
 }
 
 export interface Patch {

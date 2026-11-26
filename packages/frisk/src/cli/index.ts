@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { scan } from "../core/index.js";
-import { render } from "./render.js";
+import { RULES, latestVersion, scan } from "../core/index.js";
+import { clean, render } from "./render.js";
 
 const HELP = `Usage: friskr scan <github-url | folder> [options]
 
 Options:
   --json              Print the report as JSON
   --fail-under <n>    Exit 1 if the score is below n (DANGEROUS always exits 1)
+  --patch             Print fixes as a unified diff (pins unpinned MCP packages via npm/PyPI)
   -h, --help          Show this help
 
 Exit codes: 0 ok, 1 failed threshold or DANGEROUS, 2 error`;
@@ -18,6 +19,7 @@ async function main(): Promise<number> {
     options: {
       json: { type: "boolean" },
       "fail-under": { type: "string" },
+      patch: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -30,15 +32,20 @@ async function main(): Promise<number> {
   const failUnder = raw === undefined ? 0 : raw.trim() === "" ? NaN : Number(raw);
   if (!Number.isFinite(failUnder) || failUnder < 0 || failUnder > 100) throw new Error("--fail-under must be 0-100");
 
-  const report = await scan(target);
-  console.log(values.json ? JSON.stringify(report, null, 2) : render(report));
+  const report = await scan(target, RULES, values.patch ? { resolveVersions: latestVersion } : {});
+  if (values.json) console.log(JSON.stringify(report, null, 2));
+  else if (values.patch) {
+    // Raw diff on stdout so it can be redirected to a file; the summary goes to stderr.
+    process.stdout.write(report.patches.map((p) => p.diff).join(""));
+    console.error(`friskr: ${report.patches.length} patch(es), verdict ${report.verdict} ${report.score}/100`);
+  } else console.log(render(report));
   return report.verdict === "DANGEROUS" || report.score < failUnder ? 1 : 0;
 }
 
 main().then(
   (code) => (process.exitCode = code),
   (err: unknown) => {
-    console.error(`friskr: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(`friskr: ${clean(err instanceof Error ? err.message : String(err))}`);
     process.exitCode = 2;
   },
 );

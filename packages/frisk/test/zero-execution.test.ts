@@ -65,3 +65,15 @@ it.each([
 it("ignores patterns inside regex, string and comment literals", () => {
   expect(violations('const re = /eval\\s*\\(|require\\(/i;\nconst m = "uses eval and child_process"; // require()\nconst d = a / b / c;')).toEqual([]);
 });
+
+it("src/ and test/ hold no raw invisible or bidi characters (write them as escapes)", async () => {
+  const root = join(import.meta.dirname, "..");
+  const files = [
+    ...(await readdir(join(root, "src"), { recursive: true })).map((f) => join(root, "src", f)),
+    ...(await readdir(join(root, "test"), { recursive: true })).map((f) => join(root, "test", f)),
+  ].filter((f) => /\.[cm]?[jt]sx?$/.test(f));
+  const raw = /[\u00AD\u061C\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2069\uFEFF\u{E0000}-\u{E01EF}]/u;
+  const offenders: string[] = [];
+  for (const f of files) if (raw.test(await readFile(f, "utf8"))) offenders.push(f);
+  expect(offenders).toEqual([]);
+});

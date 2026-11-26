@@ -1,0 +1,10 @@
+{
+  // VS Code MCP config (JSONC)
+  "servers": {
+    "home": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem@2025.1.1", "${env:HOME}"],
+    },
+  },
+}

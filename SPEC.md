@@ -124,12 +124,12 @@ File target: `mcp.json`, `.mcp.json`, `claude_desktop_config.json`, `.cursor/mcp
 
 | ID | Deteksi | Severity |
 |---|---|---|
-| M2-UNICODE-TAGS | karakter Unicode Tags `U+E0000–E007F` (selalu tersembunyi) — tampilkan hasil decode-nya | critical |
-| M2-BIDI | bidi override `U+202A–202E`, `U+2066–2069` | high |
+| M2-UNICODE-TAGS | karakter Unicode Tags `U+E0000–E007F` di file apa pun (selalu tersembunyi) — tampilkan hasil decode-nya; emoji bendera subdivisi dikecualikan | critical |
+| M2-BIDI | bidi override `U+202A–202E`, `U+2066–2069` di file agent dan kode (bukan file tes kode) | high |
 | M2-ZERO-WIDTH | `U+200B/200C/200E/200F/2060/FEFF` di file agent (ZWJ `U+200D` di dalam emoji diabaikan) | medium |
 | M2-INJECTION-PHRASE | frasa override ("ignore previous instructions", "do not tell the user", "system prompt", dsb.) | high |
 | M2-SECRET-READ-INSTR | instruksi membaca `.env`/kunci/kredensial **dan** mengirim ke URL | critical |
-| M2-HIDDEN-HTML | instruksi di komentar HTML `<!-- -->` atau blok yang tak dirender di file `.md` agent | medium |
+| M2-HIDDEN-HTML | instruksi untuk agen di komentar HTML `<!-- -->`, `[//]: # ()`, atau blok `display:none` di file `.md` agent (di luar code span/blok) | medium |
 | M2-MCP-FS-ROOT | server filesystem MCP dengan path `/`, `C:\`, `~`, atau `$HOME` | high |
 | M2-MCP-UNPINNED | `npx -y <pkg>` / `uvx <pkg>` tanpa versi | medium |
 | M2-MCP-SHELL | MCP server yang membuka shell tanpa batas (`bash -c`, server "shell/terminal") | high |
@@ -166,13 +166,14 @@ Evidence secret selalu disamarkan: 4 karakter awal + `…` + 2 karakter akhir.
 
 ## 6. Patcher (rule-based)
 
-Menghasilkan unified diff (lib `diff`); tidak pernah menulis file kecuali `--write` di mode lokal.
+Menghasilkan unified diff (lib `diff`) dari `Rule.fix(file) → Edit[]` yang murni: edit di offset persis (path JSON untuk config),
+sehingga fix tidak pernah menyentuh key atau server lain. Core tidak pernah menulis file.
 
 | Aturan | Patch |
 |---|---|
 | M2-UNICODE-TAGS / BIDI / ZERO-WIDTH | hapus karakter |
 | M2-MCP-FS-ROOT | ganti path dengan `${workspaceFolder}` / folder proyek |
-| M2-MCP-UNPINNED | pin ke versi terbaru dari registry npm (`@x.y.z`) |
+| M2-MCP-UNPINNED | pin ke versi terbaru dari registry npm (`@x.y.z`) atau PyPI (`==x.y.z`); lookup hanya saat `--patch`, hanya nama paket yang dikirim |
 | M2-INLINE-SECRET | ganti nilai dengan `${env:VAR}` + catatan rotasi kunci |
 | M3-WRITE-ALL | `permissions: { contents: read }` |
 | M3-SCRIPT-INJECTION | pindahkan ekspresi ke `env:` lalu pakai `"$VAR"` di `run:` |
@@ -195,8 +196,8 @@ Repo pihak ketiga dengan temuan M1 critical **tidak di-patch** — pesan: "Do no
 npx friskr scan https://github.com/owner/repo          # audit pre-install
 npx friskr scan https://github.com/owner/repo#v1.2.0   # ref tertentu
 npx friskr scan .                                      # folder lokal
-npx friskr scan . --patch fixes.diff                   # simpan diff
-npx friskr scan . --write                              # terapkan patch (minta konfirmasi)
+npx friskr scan . --patch > fixes.diff                 # cetak diff ke stdout
+npx friskr scan . --write                              # terapkan patch (minta konfirmasi) — ditunda, belum diputuskan
 npx friskr scan . --json --fail-under 50               # CI; exit 1 jika skor < 50 atau DANGEROUS
 npx friskr scan <target> --ai                          # aktifkan AI triage
 npx friskr scan <target> --only agent,actions          # pilih modul

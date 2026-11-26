@@ -64,7 +64,8 @@ const strings = (value: unknown): string[] =>
 export function entryPoints(files: SourceFile[], installOnly = false): Set<string> {
   const out = new Set<string>();
   for (const file of files) {
-    if (!isPackageJson(file)) continue;
+    // A fixture's package.json (test/fixtures/…) describes a sample, not this repo: it promotes nothing.
+    if (!isPackageJson(file) || file.context === "test") continue;
     const pkg = readPackage(file);
     if (!pkg) continue;
     const hookRefs = installHooks(pkg).flatMap((h) => [

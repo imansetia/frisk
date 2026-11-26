@@ -370,3 +370,91 @@ Auditors append findings here (format in `docs/AUDIT.md`). The builder updates `
 - Public repo scans (with network): `sindresorhus/slugify` (`SAFE 98/100`), `expressjs/express` (`SAFE 98/100`), `colinhacks/zod` (`SAFE 86/100`), and `psf/requests` (`CAUTION 66/100`, due to 4 `medium` test TLS private keys in `tests/certs/`).
 - Zero-execution & offline: `packages/frisk/src/**` remains clean (YAML parsed with `customTags: []`, no code execution or disk writes; `--offline` skips OSV and online pin lookups).
 - Findings logged: 13 total — 1 critical (R-44), 10 high (R-43, R-45–R-53), 2 medium (R-54, R-55), 0 low.
+
+
+---
+
+## Audit #5 — Irisan 5 (self-hosted tool, eval benchmark, local web UI, Markdown output, GitHub Action)
+
+Audited commits `7cda2b5` and `d9d0193`.
+
+Checks run:
+- `npm install` (0 vulnerabilities), `npm run typecheck`, `npm run build`: all passed (exit 0).
+- `npm test`: passed standalone — 12 test files, 310/310 tests passed (8.75 s). (Note: an earlier run under concurrent CPU load hit a transient 5 s timeout on `test/zero-execution.test.ts`.)
+- CLI smoke test (`--markdown` on `fixtures/vulnerable-workflow --offline`): exit 1 (`DANGEROUS · 28/100`), valid Markdown table + offline note + patch hint.
+- Local web UI smoke test (`serve --port 4873`): `GET /` returned 200 with CSP; scans succeeded for `fixtures/poisoned-skill` (`DANGEROUS 0`, 6 findings, 2 patches), `fixtures/bad-mcp-config` (`DANGEROUS 0`, 10 findings, 2 patches), and `https://github.com/sindresorhus/slugify` (`SAFE 98`, 2 findings, 0 patches); server stopped cleanly afterwards.
+
+### R-56 [high] `action.yml` silently passes (exit 0) when `target` is a CLI flag or when the summary step fails
+- Where: `action.yml:48-67`
+- Scenario: Passing `target: "--help"` (or `-h`, or any value starting with `-`) runs `node "$FRISK" scan "$TARGET" --json "${flags[@]}"`, which parses `--help` as a flag, writes help text to `$RUNNER_TEMP/frisk.json`, and exits `0`. Because `code=0`, the `if [ "$code" -eq 2 ]` guard on line 54 is skipped; `JSON.parse` on line 63 throws `SyntaxError`, which is ignored because `set +e` (line 48) is still active; line 67 exits `0` — a green CI pass without scanning anything and with empty `verdict`/`score` outputs. Conversely, if `node "$FRISK"` crashes with exit code `1`, `127`, or `137` (OOM), line 54 is also skipped, `$RUNNER_TEMP/frisk.err` is never surfaced, and line 63 fails with an unhelpful `SyntaxError`.
+- Suggestion: Reject targets starting with `-` (or terminate option parsing before `$TARGET`), treat every exit code other than `0` and `1` as an error (not only `2`), and restore `set -e` immediately after `code=$?` so a failing summary/output script cannot exit `0`.
+- Status: open
+
+### R-57 [high] `action.yml` writes unmasked secrets from `patches[].diff` to `$RUNNER_TEMP/frisk.json` and leaves the file on disk
+- Where: `action.yml:52-67`, `packages/frisk/src/core/scan.ts`
+- Scenario: Scanning a repo with an inline secret in `.mcp.json` (`M2-INLINE-SECRET`, as in `fixtures/bad-mcp-config`) runs `node "$FRISK" scan "$TARGET" --json > "$RUNNER_TEMP/frisk.json"`. Because `scan()` always builds offline patches, `patches[].diff` includes the `-` line containing the unmasked raw secret verbatim, and `$RUNNER_TEMP/frisk.json` is never removed after the step completes. On self-hosted runners or later workflow steps, scanned repo contents and unmasked secrets persist on disk, violating SPEC §14 ("samarkan secret di semua output" and "Never: menulis isi repo target ke disk").
+- Suggestion: Mask secrets in `M2-INLINE-SECRET` patch diffs (or exclude `patches` from `--json` unless `--patch` is requested), and clean up `$RUNNER_TEMP/frisk.json` and `$RUNNER_TEMP/frisk.err` with a `trap` (or pipe stdout directly into the Node summary script).
+- Status: open
+
+### R-58 [high] `friskr serve` crashes with an unhandled rejection on malformed request URLs or shutdown races
+- Where: `packages/frisk/src/cli/serve.ts:52-60`
+- Scenario: Sending `GET //[` (or another malformed request target) with a valid `Host: 127.0.0.1:<port>` header throws `TypeError: Invalid URL` at `new URL(req.url ?? "/", ...)` on line 56. Because the `createServer` callback is `async` and lines 53-60 are outside any `try/catch`, the promise rejects unhandled — terminating Node 22+ and hanging the client connection. A `readFile` error on line 59 or a `null` `server.address()` during shutdown on line 53 produces the same unhandled rejection.
+- Suggestion: Wrap the entire request handler in `try { ... } catch` (returning `400` on invalid URLs and `500` on unexpected errors) and cache `port` once on `listening` instead of asserting `server.address() as AddressInfo` on every request.
+- Status: open
+
+### R-59 [high] `GET /api/scan` allows cross-site scan triggering when `Sec-Fetch-Site` is absent (CSRF / local DoS) and never cancels scans on client disconnect
+- Where: `packages/frisk/src/cli/serve.ts:41-47,55,62-77`, `packages/frisk/src/cli/ui/app.js:193-198`
+- Scenario: `allowed()` permits requests when both `Origin` and `Sec-Fetch-Site` are omitted (line 46), and `/api/scan` is a `GET` endpoint with no custom header or CSRF token. Verified: `GET /api/scan?target=<local_dir>&patch=1` without `Origin` or `Sec-Fetch-Site` returns `200 OK` and executes the scan. In browsers, WebViews, or proxies that omit `Sec-Fetch-Site`, an external page can trigger local folder scans and outbound npm/PyPI/GitHub/OSV lookups (`&patch=1`), or saturate both `MAX_RUNNING = 2` slots for up to 120 s (scans are not aborted on `req.on("close")`). In addition, opening `http://127.0.0.1:4873/?target=<path>&patch=1` from a desktop app or link (`Sec-Fetch-Site: none`) auto-runs the scan with online lookups on page load (`app.js:197`) without user confirmation.
+- Suggestion: Change `/api/scan` to `POST` requiring a custom header (e.g. `X-Frisk-UI: 1`) or per-session nonce injected into `index.html`, reject missing `Sec-Fetch-Site` + `Origin` on API calls, and do not auto-enable online `patch=1` lookups solely from URL query parameters.
+- Status: open
+
+### R-60 [high] `doNotInstall()` misses `M4-MALWARE` in both core/CLI and Web UI (regression against Audit #4 R-48)
+- Where: `packages/frisk/src/core/patch/index.ts:6`, `packages/frisk/src/cli/ui/app.js:71`, `packages/frisk/src/cli/render.ts:38-40,64`
+- Scenario: `docs/CHANGELOG.md` (Audit #4 fixes) states that `M4-MALWARE` (`module: "deps"`, `severity: "critical"`) triggers "Do not install" (R-48), and `index.html:27` even offers `lodash/lodash` (which triggers `M4-MALWARE`) as a built-in example button. However, both `patch/index.ts:6` and `app.js:71` check only `f.module === "install" && f.severity === "critical"`. Verified: `doNotInstall([{ ruleId: "M4-MALWARE", module: "deps", severity: "critical", ... }])` returns `false`, so CLI, `--markdown`, and Web UI omit the "Do not install" banner and continue offering patches on repos with known malware dependencies.
+- Suggestion: Update both `doNotInstall()` (`patch/index.ts:6`) and `hostile` (`app.js:71`) to match `(f.module === "install" || f.ruleId === "M4-MALWARE") && f.severity === "critical"`, and adjust the banner text when triggered by a malicious dependency.
+- Status: open
+
+### R-61 [medium] `renderMarkdown()` permits clickable GFM autolinks from repo text, and `clean()` leaves soft hyphens (`U+00AD`) intact
+- Where: `packages/frisk/src/cli/render.ts:15-16,50-51,61,68`
+- Scenario: (a) `md()` escapes Markdown punctuation (`[`, `]`, `<`, `>`, `@`, etc.) but does not neutralize bare GFM autolinks (`https://...`, `http://...`, `www....`). Verified: a repo with an MCP server name or file path containing `https://evil.example/auth` renders as a live clickable link inside GitHub job summaries and PR comments. (b) `clean()` (`render.ts:16`) omits `U+00AD` (soft hyphen), unlike `app.js:8` and `zero-execution.test.ts:75`, allowing soft hyphens from repo text to pass verbatim into CLI and `--markdown` output.
+- Suggestion: Neutralize bare URLs in `md()` (e.g. replace `://` with `&#58;//` and `www.` with `www&#46;` or wrap paths/targets in code spans) and add `\u00AD` to `clean()`.
+- Status: open
+
+### R-62 [medium] Local Web UI renders `p.file` and `status` without `visible()`, and `.patch pre span` breaks invisible-character markers onto separate lines
+- Where: `packages/frisk/src/cli/ui/app.js:33-36,142,148-153`, `packages/frisk/src/cli/ui/style.css:119`
+- Scenario: (a) `renderPatches()` (`app.js:142`) puts raw `p.file` in `el("strong", "", p.file)` instead of `visible(p.file, "strong")`, and `setStatus()` (`app.js:34`) sets raw `textContent` for `target` and `err.message`, so bidi overrides (`U+202E`) or invisible Tag characters can spoof displayed filenames or error text. (b) `style.css:119` defines `.patch pre span { display: block; padding: 0 12px; white-space: pre; }` (specificity `0,1,2`), which overrides `.mark-invisible` (`0,1,0`) on nested `<span class="mark-invisible">` markers created by `visible(line)` inside diff lines (`app.js:150`). In `fixtures/poisoned-skill`, every `U+XXXX` badge breaks onto its own full-width line, exploding the diff vertically.
+- Suggestion: Render `p.file` via `visible(p.file, "strong")` and status text via `visible(text)`; scope `style.css:119` to direct children (`.patch pre > span`).
+- Status: open
+
+### R-63 [medium] `secrets.ts` `hasKeyBody()` false-positives on prose or placeholder text after a PEM `BEGIN` header
+- Where: `packages/frisk/src/core/rules/secrets.ts:46-50`
+- Scenario: `hasKeyBody()` counts individual `[A-Za-z0-9+/=]` characters anywhere between the `BEGIN` marker and `-----END` (or the next 4 KB if there is no `END`), ignoring spaces and punctuation. Verified: (a) a Markdown README mentioning `` `-----BEGIN PRIVATE KEY-----` `` followed by ~15 words of normal English prose (no `END` marker) triggers `M3-SECRET-PRIVATE-KEY` (`high` -> `CAUTION`); (b) a placeholder block `-----BEGIN RSA PRIVATE KEY-----\n<replace this placeholder with your actual RSA private key from your cloud provider>\n-----END RSA PRIVATE KEY-----` also has >= 64 ASCII letters and triggers `M3-SECRET-PRIVATE-KEY` (`high` -> `CAUTION`).
+- Suggestion: Require contiguous base64-only lines (no spaces or prose punctuation) totaling >= 64 chars (e.g. at least one 40+ char `[A-Za-z0-9+/=]` token with high character entropy) before flagging `M3-SECRET-PRIVATE-KEY`.
+- Status: open
+
+### R-64 [medium] `eval/run.mjs` `reviewed` check masks new non-critical `DANGEROUS` regressions, new malware under the same rule, and fetch errors
+- Where: `eval/run.mjs:31,42-45`
+- Scenario: (a) Line 31 computes `reviewed` using `report.findings.filter((f) => f.severity === "critical").every(...)`. If a reviewed repo (`lodash/lodash`) becomes `DANGEROUS` via score < 50 with 0 criticals (e.g. 3 `high` false positives -> score 40), `[].every(...)` evaluates to `true`, hiding the new `DANGEROUS` regression as `DANGEROUS (reviewed)` under the old `fsevents` reason. (b) Matching only `ruleId` (without file or evidence) also masks any new `M4-MALWARE` finding in a different package on the same repo. (c) Errored repos (`r.error`) are excluded from `ok` (line 42) without failing the summary criteria, so rate-limit/network failures still report `0` unexplained DANGEROUS.
+- Suggestion: Require `criticals.length > 0 && criticals.every(...)` and match expected evidence/package (not just `ruleId`) in `reviewed.json`, and mark the benchmark failed if any repo errors (`ok.length < results.length`).
+- Status: open
+
+### R-65 [medium] `action.yml` runs live `npm ci` + full TypeScript build on every CI run without checking Node 22+, and `frisk.err` can break the summary code fence
+- Where: `action.yml:30-35,55`
+- Scenario: (a) Every Action invocation downloads all 58 workspace dev+prod dependencies (`typescript`, `vitest`, etc.) from `registry.npmjs.org` and compiles from source, with no Node >= 22 check (jobs using Node 18/20 fail mid-run) and without documenting `registry.npmjs.org` under `README.md:112-118`. (b) On exit code 2, line 55 wraps raw `$RUNNER_TEMP/frisk.err` inside literal triple backticks; any error message containing a newline followed by three backticks breaks out of the code block into raw Markdown in `$GITHUB_STEP_SUMMARY`.
+- Suggestion: Verify Node >= 22 (or ship a pre-built/bundled action entrypoint to avoid live `npm ci` of devDependencies on every CI run), and render `$RUNNER_TEMP/frisk.err` with a longer fence or after sanitizing backticks/control chars.
+- Status: open
+
+### R-66 [low] `friskr serve --port ""` (or whitespace) silently binds an ephemeral port instead of exiting 2
+- Where: `packages/frisk/src/cli/index.ts:39-40`
+- Scenario: `friskr serve --port ""` or `friskr serve --port "   "` evaluates `Number(values.port)` to `0` (`Number.isInteger(0)` is `true`), silently starting the server on a random ephemeral port instead of rejecting the invalid flag with exit code 2. (The same empty-string bug was fixed for `--fail-under` on line 51 in Audit #1 R-13, but omitted for `--port`.)
+- Suggestion: Use `values.port.trim() === "" ? NaN : Number(values.port)` on line 39.
+- Status: open
+
+### R-67 [low] `README.md` omits Irisan 5 CLI options (`--markdown`, `serve --port/--offline`) and overstates when online pin lookups run
+- Where: `README.md:44-50,53-61,116`
+- Scenario: The CLI options table (`README.md:44-50`) omits `--markdown`, and the Web UI section (`README.md:53-61`) omits `--port` and `--offline` (both implemented in `cli/index.ts`). Additionally, line 116 states that npm/PyPI/GitHub API requests happen "only with `--patch`", overlooking the local Web UI's "Resolve latest versions online" checkbox (`?patch=1` in `serve.ts:67-69`).
+- Suggestion: Document `--markdown` and `serve --port/--offline` in `README.md`, and note on line 116 that the Web UI's online-pin checkbox triggers the same lookups unless `serve --offline` is used.
+- Status: open
+
+### Summary (Audit #5)
+- Findings logged: 12 total — 0 critical, 5 high (R-56–R-60), 5 medium (R-61–R-65), 2 low (R-66, R-67).

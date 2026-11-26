@@ -1,9 +1,10 @@
 import { isScalar } from "yaml";
 import type { Edit, Rule, SourceFile } from "../../types.js";
-import { finding } from "../util.js";
+import { codeText, finding } from "../util.js";
 import { get, isWorkflow, jobs, lineOfNode, pair, yamlDoc } from "./workflow.js";
 
-const USES_SECRETS = /\$\{\{\s*secrets\.(?!GITHUB_TOKEN\b)\w+/;
+// A repository secret, by name or by index, or all of them handed to a reusable workflow.
+const USES_SECRETS = /\$\{\{[^}]*\bsecrets(\.(?!GITHUB_TOKEN\b)\w+|\[)|^\s*secrets:\s*inherit\b/m;
 
 /** `permissions: write-all` at workflow or job level, as [scalar node, label]. */
 function writeAll(file: SourceFile) {
@@ -16,7 +17,8 @@ function writeAll(file: SourceFile) {
 /** True when neither the workflow nor every job sets permissions, and the workflow uses repository secrets. */
 function missingPermissions(file: SourceFile): boolean {
   const doc = yamlDoc(file);
-  if (!doc || get(doc.contents, "permissions") !== undefined || !USES_SECRETS.test(file.text)) return false;
+  // Comments are blanked first: a commented-out `# token: ${{ secrets.X }}` uses nothing.
+  if (!doc || get(doc.contents, "permissions") !== undefined || !USES_SECRETS.test(codeText(file))) return false;
   return jobs(doc).some(([, job]) => get(job, "permissions") === undefined);
 }
 

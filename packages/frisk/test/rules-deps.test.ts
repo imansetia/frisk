@@ -18,10 +18,11 @@ function fakeOsv(db: Record<string, { id: string; severity: "critical" | "high" 
   return {
     asked,
     async query(packages) {
-      return packages.map((p) => {
+      const ids = packages.map((p) => {
         asked.push(`${p.ecosystem}:${p.name}@${p.version}`);
         return (db[`${p.ecosystem}:${p.name}@${p.version}`] ?? []).map((a) => a.id);
       });
+      return { ids, truncated: 0 };
     },
     async advisory(id) {
       const a = advisories.get(id);
@@ -33,8 +34,12 @@ function fakeOsv(db: Record<string, { id: string; severity: "critical" | "high" 
 describe("minVersion", () => {
   it.each([
     ["^1.2.3", "1.2.3", false], ["~1.2", "1.2.0", false], [">=2.0.0 <3", "2.0.0", false], ["1.2.3", "1.2.3", true],
-    ["==2.19.0", "2.19.0", true], ["~=1.4", "1.4.0", false], ["1.0.0-beta.1", "1.0.0-beta.1", true], ["1.x", "1.0.0", false],
-  ] as const)("%s → %s", (range, version, exact) => expect(minVersion(range)).toEqual({ version, exact }));
+    ["1.0.0-beta.1", "1.0.0-beta.1", true], ["1.0.0-next.1", "1.0.0-next.1", true], ["1.x", "1.0.0", false],
+    ["1.2", "1.2.0", false], ["1.2.3 || 2.0.0", "1.2.3", false], ["1.2.3 - 2.0.0", "1.2.3", false],
+  ] as const)("npm %s → %s", (range, version, exact) => expect(minVersion(range)).toEqual({ version, exact }));
+  it.each([
+    ["==2.19.0", "2.19.0", true], ["==1.2", "1.2.0", true], ["~=1.4", "1.4.0", false], ["<2.0,>=1.0", "1.0.0", false], [">=1.0,<2", "1.0.0", false],
+  ] as const)("PyPI %s → %s", (range, version, exact) => expect(minVersion(range, "PyPI")).toEqual({ version, exact }));
   it.each(["*", "latest", "workspace:*", "git+https://x", "file:../a", "npm:other@1", "<2.0.0", ""])("skips %s", (range) => {
     expect(minVersion(range)).toBeNull();
   });
@@ -51,7 +56,9 @@ describe("manifests", () => {
   });
   it("reads requirements.txt and normalises names", () => {
     const text = "# deps\nRequests==2.19.0\nPyYAML>=5.1 ; python_version > '3'\n-r other.txt\ngit+https://x\nflask\n";
-    expect(parseManifest(file("requirements.txt", text)).map((d) => [d.name, d.version, d.approximate, d.line])).toEqual([["requests", "2.19.0", false, 2], ["pyyaml", "5.1.0", true, 3]]);
+    expect(parseManifest(file("requirements.txt", text)).map((d) => [d.name, d.version, d.approximate, d.line])).toEqual([
+      ["requests", "2.19.0", false, 2], ["pyyaml", "5.1.0", true, 3], ["flask", null, true, 6],
+    ]);
   });
   it("reads pyproject PEP 621 and Poetry layouts", () => {
     const text = '[project]\nname = "x"\ndependencies = [\n  "httpx>=0.24",\n  "rich==13.0.0",\n]\n[tool.poetry.dependencies]\npython = "^3.10"\ndjango = "^4.2"\n[tool.poetry.group.dev.dependencies]\npytest = { version = "7.0.0" }\n';
@@ -134,5 +141,39 @@ describe("M4-VULN scoring", () => {
     const { score } = await import("../src/core/score.js");
     const vuln = (file: string, severity: "high" | "medium") => ({ ruleId: "M4-VULN", module: "deps" as const, severity, file, line: 1, evidence: "", message: "", fixable: false, context: "source" as const });
     expect(score([vuln("a/package.json", "high"), vuln("b/package.json", "high"), vuln("c/requirements.txt", "medium")])).toEqual({ score: 80, verdict: "CAUTION" });
+  });
+});
+
+describe("audit #4 regressions (M4)", () => {
+  it("R-45: unpinned and npm:-aliased dependencies are still checked for typosquats", () => {
+    const pkg = file("package.json", JSON.stringify({ dependencies: { lodahs: "latest", axois: "*", safe: "npm:expresss@1.0.0" } }, null, 2));
+    expect(typosquat.detect(pkg).map((f) => f.evidence)).toEqual(["lodahs ≈ lodash", "axois ≈ axios", "expresss ≈ express"]);
+    expect(typosquat.detect(file("requirements.txt", "reqeusts\n")).map((f) => f.evidence)).toEqual(["reqeusts ≈ requests"]);
+  });
+  it("R-46: extras do not close the pyproject dependency list early", () => {
+    const text = '[project]\ndependencies = [\n  "uvicorn[standard]==0.20.0",\n  "requests==2.19.0",\n]\n';
+    expect(parseManifest(file("pyproject.toml", text)).map((d) => d.name)).toEqual(["uvicorn", "requests"]);
+  });
+  it("R-47: hash-pinned requirements, reversed ranges and lockfile aliases", () => {
+    const req = "requests==2.19.0 \\\n    --hash=sha256:abcdef\nurllib3==1.25.0 --hash=sha256:123456\nflask<2.0.0,>=1.0.0\n";
+    expect(parseManifest(file("requirements.txt", req)).map((d) => [d.name, d.version, d.line])).toEqual([["requests", "2.19.0", 1], ["urllib3", "1.25.0", 3], ["flask", "1.0.0", 4]]);
+    const lock = { packages: { "node_modules/my-safe-name": { name: "lodash", version: "4.17.4" } } };
+    expect(parseManifest(file("package-lock.json", JSON.stringify(lock))).map((d) => d.name)).toEqual(["lodash"]);
+  });
+  it("R-48: a known-malicious package is critical whatever its version spec", async () => {
+    const osv = fakeOsv({ "npm:evil-pkg@1.0.0": [{ id: "MAL-2025-1234", severity: null }] });
+    const { findings } = await vulnFindings([file("docs/package.json", JSON.stringify({ devDependencies: { "evil-pkg": "^1.0.0" } }))], osv);
+    expect(findings.map((f) => [f.ruleId, f.severity, f.module])).toEqual([["M4-MALWARE", "critical", "install"]]);
+  });
+  it("R-49: an exact pin elsewhere still gets severity details", async () => {
+    const osv = fakeOsv({ "npm:lodash@4.17.4": [{ id: "GHSA-1", severity: "critical" }] });
+    const files = [file("package.json", JSON.stringify({ dependencies: { lodash: "4.17.4" } })), file("other/package.json", JSON.stringify({ dependencies: { lodash: "^4.17.4" } }))];
+    const { findings } = await vulnFindings(files, osv);
+    expect(findings.map((f) => [f.file, f.severity])).toEqual([["package.json", "high"], ["other/package.json", "low"]]);
+  });
+  it("R-52: truncated results become a note", async () => {
+    const osv: OsvClient = { query: async (p) => ({ ids: p.map(() => []), truncated: 2 }), advisory: async () => null };
+    const { notes } = await vulnFindings([file("package.json", JSON.stringify({ dependencies: { a: "1.0.0" } }))], osv);
+    expect(notes).toEqual(["OSV returned partial results for 2 package(s); some advisories may be missing."]);
   });
 });

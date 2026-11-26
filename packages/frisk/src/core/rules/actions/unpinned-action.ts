@@ -38,9 +38,11 @@ export const unpinnedAction: Rule = {
       const sha = ctx.versions.get(`github:${u.owner}/${u.repo}@${u.ref}`);
       const range = u.node.range;
       if (!sha || !range) return [];
-      // Keep the tag as a comment so humans (and Dependabot) still know the version.
-      const tail = file.text.slice(range[1], file.text.indexOf("\n", range[1]) === -1 ? undefined : file.text.indexOf("\n", range[1]));
-      const comment = tail.includes("#") ? "" : ` # ${u.ref}`;
+      // Keep the tag as a comment so humans (and Dependabot) still know the version, but only when nothing else
+      // follows on the line: in flow style (`[{ uses: x@v4, name: y }]`) a comment would swallow the rest.
+      const eol = file.text.indexOf("\n", range[1]);
+      const tail = file.text.slice(range[1], eol === -1 ? undefined : eol).replace(/\r$/, "");
+      const comment = tail.trim() === "" ? ` # ${u.ref}` : "";
       return [{ start: range[0], end: range[1], text: `${u.owner}/${u.repo}${u.path}@${sha}${comment}` }];
     });
   },

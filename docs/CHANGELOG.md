@@ -167,3 +167,27 @@ Severity M4 memakai label advisory GitHub, bukan menghitung vektor CVSS sendiri.
 
 **Fokus audit #4:** pertanyaan 3 dan 4 untuk M3/M4, keamanan patch workflow (apakah fix bisa merusak YAML atau menyuntik), privasi dan
 ketahanan panggilan OSV/GitHub API, serta kebijakan skor baru.
+
+## Perbaikan audit #4 (26 Nov 2026)
+
+Status setiap temuan (R-43 s.d. R-55) ada di `docs/REVIEW.md`. 12 temuan diperbaiki penuh, dan R-44 diperbaiki sebagian.
+- **Workflow:**
+  - Alias YAML terbaca (R-43).
+  - `issue_comment`, nama action huruf kapital, `with.repository`, `merge_commit_sha`, ref lewat env,
+    `format('{0}', …)`, dan notasi kurung kini terdeteksi (R-44).
+  - Patch injeksi kini sadar jenis skalar, shell, dan konteks string. Kalau ada bagian yang tidak bisa diperbaiki aman,
+    step itu tidak di-patch sama sekali (R-50). Komentar tag tidak lagi merusak flow style (R-51).
+- **Secret:**
+  - Penurunan Rust hanya berlaku di dalam blok `#[cfg(test)] mod` (R-53).
+  - Token npm, GitLab, Hugging Face, dan PyPI kini terdeteksi. Secret di baris komentar diabaikan, dan `secrets: inherit` dihitung (R-55).
+- **M4:**
+  - Dependensi tanpa versi dan alias `npm:` tetap diperiksa typosquat (R-45).
+  - Extras di pyproject tidak lagi menutup daftar dependensi (R-46).
+  - `--hash` dan rentang terbalik terbaca (R-47).
+  - Malware `MAL-*` menjadi `M4-MALWARE` critical, berlaku "Do not install" (R-48).
+  - Pin persis diutamakan saat deduplikasi (R-49).
+  - Respons OSV yang rusak menjadi catatan, hasil terpotong dicatat, dan lookup detail dibatalkan saat budget habis (R-52).
+  - Klasifikasi `exact` diperbaiki (R-54).
+- **Ditolak sebagian (R-44):** `git fetch` objek PR tidak ditandai, karena hanya membaca objek dan tidak menjalankan apa pun.
+  modelcontextprotocol/servers memakai pola ini dengan sengaja. Yang ditandai hanya perintah yang membawa kode PR ke working tree.
+- Tes: 303 kasus. Eval ulang 12 repo: 0 DANGEROUS. Temuan high hanya di core-js (CVE nyata).

@@ -22,11 +22,12 @@ async function main(): Promise<number> {
     },
   });
   const [command, target] = positionals;
-  if (values.help || command !== "scan" || !target) {
+  if (values.help || command !== "scan" || !target || positionals.length > 2) {
     console.log(HELP);
     return values.help ? 0 : 2;
   }
-  const failUnder = values["fail-under"] === undefined ? 0 : Number(values["fail-under"]);
+  const raw = values["fail-under"];
+  const failUnder = raw === undefined ? 0 : raw.trim() === "" ? NaN : Number(raw);
   if (!Number.isFinite(failUnder) || failUnder < 0 || failUnder > 100) throw new Error("--fail-under must be 0-100");
 
   const report = await scan(target);

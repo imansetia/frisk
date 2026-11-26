@@ -1,5 +1,5 @@
 export type Severity = "critical" | "high" | "medium" | "low";
-export type Module = "install" | "agent" | "actions" | "secrets" | "deps";
+export type Module = "core" | "install" | "agent" | "actions" | "secrets" | "deps";
 export type Verdict = "SAFE" | "CAUTION" | "DANGEROUS";
 /** test = tests/fixtures/examples; generated = dist/build/vendor/minified. Both get one severity level lower. */
 export type FileContext = "source" | "test" | "generated";
@@ -40,6 +40,7 @@ export interface Patch {
 export interface Loaded {
   files: SourceFile[];
   skipped: number;
+  oversized: string[]; // sensitive files (manifests, workflows, agent configs) skipped for size
 }
 
 export interface Report {

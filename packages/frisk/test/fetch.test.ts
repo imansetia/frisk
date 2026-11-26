@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import tar from "tar-stream";
 import { afterAll, describe, expect, it } from "vitest";
 import { readLocal } from "../src/core/fetch/local.js";
@@ -16,14 +16,20 @@ describe("parseGitHubUrl", () => {
     ["https://github.com/a/b.js/", { owner: "a", repo: "b.js", ref: "HEAD" }],
     ["https://github.com/a/b#v1.2.0", { owner: "a", repo: "b", ref: "v1.2.0" }],
     ["https://github.com/a/b/tree/feat/x", { owner: "a", repo: "b", ref: "feat/x" }],
+    ["HTTPS://GitHub.com/a/b?tab=readme-ov-file", { owner: "a", repo: "b", ref: "HEAD" }],
   ])("%s", (url, expected) => expect(parseGitHubUrl(url)).toEqual(expected));
-  it.each([".", "./repo", "https://gitlab.com/a/b", "https://github.com/a", "https://github.com/a/b/issues/1"])(
+  it.each([".", "./repo", "https://gitlab.com/a/b", "https://github.com/a", "https://github.com/a/b/issues/1",
+    "https://github.com/x/y#../../../a/b/tar.gz/HEAD", "https://github.com/../b", "https://github.com/a/b#v1//x"])(
     "rejects %s",
     (url) => expect(parseGitHubUrl(url)).toBeNull(),
   );
 });
 
 type Entry = { name: string; body?: string | Buffer; type?: "file" | "symlink" | "directory"; linkname?: string };
+
+async function gunzipped(entries: Entry[]): Promise<Buffer> {
+  return gunzipSync(await tarGz(entries));
+}
 
 async function tarGz(entries: Entry[]): Promise<Buffer> {
   const pack = tar.pack();
@@ -58,6 +64,37 @@ describe("readTarball", () => {
     await expect(readTarball(Readable.from(archive), { ...LIMITS, maxTotalBytes: 100 })).rejects.toThrow(/expands/);
   });
 
+  it("checks raw names before stripping the top folder and normalizes ./ segments", async () => {
+    const archive = await tarGz([
+      { name: "/etc/passwd", body: "x" },
+      { name: "../escaped.js", body: "x" },
+      { name: "r/./package.json", body: "{}" },
+    ]);
+    const { files, skipped } = await readTarball(Readable.from(archive));
+    expect(files.map((f) => f.path)).toEqual(["package.json"]);
+    expect(skipped).toBe(2);
+  });
+
+  it("meters decompressed bytes, so zero padding and entry floods hit the limit", async () => {
+    const dirs = Array.from({ length: 3000 }, (_, i) => ({ name: `r/d${i}/`, type: "directory" as const }));
+    const archive = await tarGz([{ name: "r/a.txt", body: "a" }, ...dirs]);
+    await expect(readTarball(Readable.from(archive), { ...LIMITS, maxTotalBytes: 100_000 })).rejects.toThrow(/expands/);
+    const padded = gzipSync(Buffer.concat([await gunzipped([{ name: "r/a.txt", body: "a" }]), Buffer.alloc(10_000_000)]));
+    await expect(readTarball(Readable.from(padded), { ...LIMITS, maxTotalBytes: 1_000_000 })).rejects.toThrow(/expands/);
+  });
+
+  it("reports oversized security-relevant files instead of dropping them silently", async () => {
+    const big = " ".repeat(LIMITS.maxFileBytes + 1);
+    const archive = await tarGz([
+      { name: "r/package.json", body: big },
+      { name: "r/.github/workflows/ci.yml", body: big },
+      { name: "r/data.json", body: big },
+    ]);
+    const { oversized, skipped } = await readTarball(Readable.from(archive));
+    expect(oversized.sort()).toEqual([".github/workflows/ci.yml", "package.json"]);
+    expect(skipped).toBe(3);
+  });
+
   it("enforces the file count limit", async () => {
     const archive = await tarGz(["a", "b", "c"].map((n) => ({ name: `r/${n}.txt`, body: n })));
     await expect(readTarball(Readable.from(archive), { ...LIMITS, maxFiles: 2 })).rejects.toThrow(/more than 2/);
@@ -90,6 +127,10 @@ describe("readLocal", async () => {
     const { files, skipped } = await readLocal(root);
     expect(files.map((f) => f.path).sort()).toEqual(["package.json", "src/deep/a.js"]);
     expect(skipped).toBe(linked ? 2 : 1);
+  });
+
+  it("enforces the total size limit", async () => {
+    await expect(readLocal(root, { ...LIMITS, maxTotalBytes: 2 })).rejects.toThrow(/size limit/);
   });
 
   it("rejects a non-directory target", async () => {

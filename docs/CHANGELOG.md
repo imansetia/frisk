@@ -15,3 +15,14 @@
 **Belum ada:** aturan deteksi (registry `RULES` masih kosong — semua repo SAFE), patcher, web, AI.
 
 **Fokus audit #1:** pertanyaan 1, 2, 5, 6 di `docs/AUDIT.md`.
+
+## Perbaikan audit #1 (26 Nov 2026)
+
+Status setiap temuan ada di `docs/REVIEW.md`. Ringkasnya:
+- Fetcher: URL dengan segmen `..` ditolak, batas ukuran dihitung dari output gunzip (menutup gzip bomb), path tar dicek sebelum dipotong dan dinormalisasi, timeout unduhan 60 dtk.
+- VFS: skrip dengan NUL byte dan file UTF-16 tetap dipindai; nama folder tidak peka huruf besar/kecil; path UNC ditolak.
+- Manifest, workflow, atau config agen yang lebih dari 1 MB menjadi temuan `CORE-OVERSIZED` (high).
+- `readLocal` menegakkan `maxTotalBytes`. CLI menolak `--fail-under` kosong, argumen berlebih, dan URL non-GitHub.
+- Guard zero-execution diperluas.
+- Ditunda: R-9 (ke M1) dan R-11 (ke M4, karena mengubah skor perlu persetujuan).
+- Tes: 59 kasus.

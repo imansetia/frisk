@@ -58,8 +58,10 @@ jadi **satu verdict sebelum install**, dengan fokus utama pada **rantai pasok AI
 - **URL:** satu request ke `https://codeload.github.com/{owner}/{repo}/tar.gz/{ref}` (default `HEAD`),
   dibaca sebagai stream gzip → tar di memori. Tidak ada file yang ditulis ke disk.
 - **Lokal:** baca file dari disk, **tidak mengikuti symlink**.
-- **Pengaman:** tarball maks 50 MB, total terdekompresi maks 200 MB, file > 1 MB dilewati,
-  file biner (deteksi null byte) dilewati, path dengan `..` atau absolut ditolak, maks 20.000 file.
+- **Pengaman:** tarball maks 50 MB, total terdekompresi maks 200 MB (diukur dari output gunzip), file > 1 MB dilewati,
+  file biner (deteksi null byte) dilewati, path dengan `..` atau absolut ditolak, maks 20.000 file, timeout unduhan 60 dtk.
+  Skrip/config (ekstensi teks, shebang, BOM UTF-16) selalu dibaca sebagai teks meski ada null byte.
+  Manifest/workflow/config agen yang melebihi 1 MB menjadi temuan `CORE-OVERSIZED` (high), tidak dilewati diam-diam.
 - `GITHUB_TOKEN` opsional (untuk resolve ref/SHA saat pin action).
 
 ### 3.2 Model data

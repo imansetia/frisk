@@ -26,3 +26,27 @@ Status setiap temuan ada di `docs/REVIEW.md`. Ringkasnya:
 - Guard zero-execution diperluas.
 - Ditunda: R-9 (ke M1) dan R-11 (ke M4, karena mengubah skor perlu persetujuan).
 - Tes: 59 kasus.
+
+## Irisan 2 — M1 install-time attack & backdoor (26 Nov 2026) · siap audit #2
+
+**Ada sekarang**
+- 8 aturan M1 di `src/core/rules/install/`: HOOK-REMOTE-EXEC, HOOK-PRESENT, PY-SETUP-EXEC, PIPE-SHELL, OBFUSCATED-EVAL,
+  EXFIL, EXFIL-ENDPOINT, VSCODE-AUTORUN.
+- R-9 ditutup: file yang dirujuk `main`, `bin`, atau install hook tetap berseverity penuh walau ada di `dist/` atau `test/`
+  (`entryPoints` di `rules/install/package-json.ts`).
+- Baris komentar dilewati, dengan sintaks komentar mengikuti bahasa file (`#` tidak dianggap komentar di JS/TS).
+- Fixture inert: `fixtures/clean-lib`, `fixtures/evil-postinstall`, `fixtures/evil-exfil`.
+- Guard zero-exec mengosongkan string, regex, dan komentar dulu sebelum mencari primitif, supaya file aturan boleh memuat pola `/eval\(/`.
+- Tes: 91 kasus.
+
+**Keputusan false positive (dari uji repo nyata)**
+- `node -e` saja tidak critical (core-js memakainya dengan aman).
+- M1-EXFIL: path kredensial baru dihitung kalau baris yang sama membaca file atau merujuk home dir, dan ada network call dalam ±40 baris. Sebelumnya vite dan nvm sempat DANGEROUS.
+- `curl | sh` di Dockerfile: medium.
+- Uji repo: express, zod, axios, core-js, vite, prettier, react, nvm, requests, modelcontextprotocol/servers, anthropics/claude-code.
+  Semuanya SAFE; temuan hanya low (hook tak dikenal, IP di file tes).
+- npm/cli dan vscode-extension-samples melebihi batas unduhan 50 MB, perlu ditinjau saat eval.
+
+**Batasan yang diketahui:** M1-EXFIL dan M1-OBFUSCATED-EVAL memakai kedekatan atau ko-okurensi, bukan alur data.
+
+**Fokus audit #2:** pertanyaan 3 (ancaman yang lolos) dan 4 (false positive) di `docs/AUDIT.md` untuk aturan M1, plus logika `entryPoints`.

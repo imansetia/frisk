@@ -1,6 +1,7 @@
 import { readLocal } from "./fetch/local.js";
 import { fetchGitHub, parseGitHubUrl } from "./fetch/tarball.js";
 import { RULES } from "./rules/index.js";
+import { entryPoints } from "./rules/install/package-json.js";
 import { score } from "./score.js";
 import { classify } from "./vfs.js";
 import type { Finding, Report, Rule, Severity, SourceFile } from "./types.js";
@@ -12,7 +13,9 @@ const byPriority = (a: Finding, b: Finding) =>
   ORDER[a.severity] - ORDER[b.severity] || a.file.localeCompare(b.file) || a.line - b.line;
 
 export function scanFiles(files: SourceFile[], rules: Rule[] = RULES): Finding[] {
+  const entries = entryPoints(files);
   return files
+    .map((file) => (entries.has(file.path) ? { ...file, context: "source" as const } : file))
     .flatMap((file) =>
       rules
         .filter((rule) => rule.appliesTo(file.path))

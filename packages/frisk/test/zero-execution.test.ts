@@ -3,10 +3,10 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 
 // Frisk's core promise: nothing in src/ can run code or write to disk.
-// shortcut: regex over comment-stripped text, not an AST (TypeScript 7 has no JS compiler API); upgrade to a
-// parser devDependency once rule files need patterns like /eval\(/ inside regex literals.
+// shortcut: a regex tokenizer, not a real parser (TypeScript 7 has no JS compiler API); it blanks comments,
+// strings and regex literals so rule files may hold patterns like /eval\(/. Upgrade to a parser devDependency if it misfires.
+const BANNED_MODULE = /^(node:)?(child_process|vm|worker_threads|cluster|module|inspector|wasi|repl)$/;
 const FORBIDDEN = [
-  /["'`](node:)?(child_process|vm|worker_threads|cluster|module|inspector|wasi|repl)["'`]/,
   /\brequire\b/,
   /\bimport\s*\(/,
   /\beval\b/,
@@ -17,10 +17,15 @@ const FORBIDDEN = [
   /\b(writeFile|appendFile|createWriteStream|copyFile|symlink|mkdir)(Sync)?\b/,
 ];
 
-const stripComments = (text: string) =>
-  text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
+const LITERALS =
+  /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|(?<=(?:^|[(,=:[!&|?{};]|\breturn)\s*)\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[dgimsuyv]*/gm;
+const SPECIFIER = /\b(?:from|import)\s*["']([^"']+)["']/g;
 
-const violations = (text: string) => FORBIDDEN.filter((re) => re.test(stripComments(text))).map(String);
+function violations(text: string): string[] {
+  const found = [...text.matchAll(SPECIFIER)].map((m) => m[1]).filter((s) => BANNED_MODULE.test(s));
+  const code = text.replace(LITERALS, " ");
+  return [...found, ...FORBIDDEN.filter((re) => re.test(code)).map(String)];
+}
 
 it("src/ contains no code-execution or disk-write primitives", async () => {
   const src = join(import.meta.dirname, "../src");
@@ -41,4 +46,9 @@ it.each([
   "process.dlopen(m, p)",
   'import { exec } from "child_process"',
   'import { writeFile } from "node:fs/promises"',
+  'const u = "https://x"; eval(u)',
 ])("catches %s", (code) => expect(violations(code)).not.toEqual([]));
+
+it("ignores patterns inside regex, string and comment literals", () => {
+  expect(violations('const re = /eval\\s*\\(|require\\(/i;\nconst m = "uses eval and child_process"; // require()\nconst d = a / b / c;')).toEqual([]);
+});

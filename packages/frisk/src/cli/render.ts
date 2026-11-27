@@ -1,6 +1,6 @@
 import { styleText } from "node:util";
 import { doNotInstall } from "../core/patch/index.js";
-import type { Report, Severity, Verdict } from "../core/types.js";
+import type { Finding, Report, Severity, Verdict } from "../core/types.js";
 
 const VERDICT_COLOR: Record<Verdict, "green" | "yellow" | "red"> = { SAFE: "green", CAUTION: "yellow", DANGEROUS: "red" };
 const SEVERITY_COLOR: Record<Severity, "red" | "magenta" | "yellow" | "gray"> = {
@@ -14,6 +14,10 @@ const SEVERITY_COLOR: Record<Severity, "red" | "magenta" | "yellow" | "gray"> = 
 // no ANSI escapes, control characters or newlines, no line/paragraph separators, bidi or invisible characters.
 export const clean = (s: string) =>
   s.replace(/[\u0000-\u001f\u007f-\u009f\u00AD\u061C\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2069\uFEFF\u{E0000}-\u{E01EF}]/gu, "\uFFFD");
+
+/** The AI label for one finding, if the triage gave one. AI text is untrusted too: it is cleaned like repo text. */
+const aiFor = (report: Report, f: Finding) => report.ai?.triage.find((t) => t.ruleId === f.ruleId && t.file === f.file && t.line === f.line);
+const AI_LABEL = { real: "real", likely_fp: "likely false positive" };
 
 export function render(report: Report): string {
   const out = [
@@ -31,10 +35,13 @@ export function render(report: Report): string {
       `           ${clean(f.message)}`,
       styleText("dim", `           > ${clean(f.evidence)}`),
     );
+    const ai = aiFor(report, f);
+    if (ai) out.push(styleText("cyan", `           AI: ${AI_LABEL[ai.label]}, ${clean(ai.reason)}`));
   }
   out.push("");
   for (const note of report.notes ?? []) out.push(styleText("dim", `Note: ${clean(note)}`));
   if (report.notes?.length) out.push("");
+  if (report.ai) out.push(styleText("cyan", `AI summary (${clean(report.ai.model)}, does not change the score): ${clean(report.ai.summary)}`), "");
   if (doNotInstall(report.findings)) {
     out.push(styleText(["bold", "red"], "Do not install: this repo runs attack code on install. No patches are offered."), "");
   } else if (report.patches.length) {
@@ -75,10 +82,11 @@ export function renderMarkdown(report: Report): string {
   if (report.findings.length) {
     out.push("| Severity | Rule | Location | Finding |", "|---|---|---|---|");
     for (const f of report.findings.slice(0, MD_LIMIT)) {
-      out.push(`| ${f.severity} | ${f.ruleId} | ${md(f.file)}:${f.line}${f.context === "source" ? "" : ` (${f.context})`} | ${md(f.message)} |`);
+      out.push(`| ${f.severity} | ${f.ruleId} | ${md(f.file)}:${f.line}${f.context === "source" ? "" : ` (${f.context})`} | ${md(f.message)}${aiFor(report, f) ? ` (AI: ${AI_LABEL[aiFor(report, f)!.label]})` : ""} |`);
     }
     if (report.findings.length > MD_LIMIT) out.push("", `…and ${report.findings.length - MD_LIMIT} more (run \`friskr scan --json\` for all).`);
   } else out.push("No findings.");
+  if (report.ai) out.push("", `**AI triage** (${md(report.ai.model)}, does not change the score): ${md(report.ai.summary)}`);
   if (report.notes.length) out.push("", ...report.notes.map((n) => `- Note: ${md(n)}`));
   if (report.patches.length && !doNotInstall(report.findings)) {
     out.push("", `${report.patches.length} patch(es) available: \`friskr scan . --patch > fixes.diff\`, then \`git apply fixes.diff\`.`);

@@ -280,3 +280,30 @@ Status setiap temuan (R-73 s.d. R-75) ada di `docs/REVIEW.md`. Ketiganya diperba
 - **Private key (R-75):** code fence mengakhiri badan kunci, dan yang dilewati hanya header PEM/PGP yang nyata.
   Badan kunci yang berpola placeholder (`Example`, `Fake`, `Your`, …) tidak ditandai.
 - **Tes:** 317 kasus.
+
+## Irisan 6, bagian 1 — AI triage opsional (27 Nov 2026) · siap audit #6
+
+- **Keputusan pemilik proyek (27 Nov):** AI triage dikerjakan dulu, lalu publish npm. Validasi tanpa dependensi baru (tanpa zod).
+- **`--ai`** (`src/core/ai/`):
+  - `AiProvider` dapat diganti. `geminiProvider` memanggil REST API Gemini dengan `fetch`, key dikirim lewat header.
+  - Default model `gemini-flash-lite-latest`, bisa diganti dengan `FRISK_AI_MODEL`.
+- **Yang dikirim:**
+  - 21 baris di sekitar tiap temuan, maksimal 30 temuan, dengan secret disamarkan.
+  - Tiap snippet dibungkus delimiter acak per request. Prompt menyatakan isinya data tak tepercaya.
+- **Jawaban AI:**
+  - Dicek manual per field; id, label, atau ringkasan yang rusak dibuang.
+  - AI hanya menambah `report.ai` dan tidak pernah mengubah temuan, skor, atau verdict.
+  - Bila gagal atau timeout (45 dtk), hasilnya hanya catatan di laporan.
+- **Tampilan:**
+  - Terminal menampilkan label AI per temuan dan ringkasan. Markdown menampilkan ringkasan dan label.
+  - Teks AI di-escape seperti teks repo.
+- `--ai` tanpa `GEMINI_API_KEY`, atau bersama `--offline`, keluar dengan kode 2.
+- README: opsi `--ai` dan apa yang dikirim ke Gemini. SPEC §7 disesuaikan.
+- Tes: 325 kasus (provider palsu).
+
+**Batasan:**
+- Diuji ke Gemini sungguhan (27 Nov, dijalankan pemilik proyek) pada `fixtures/poisoned-skill`:
+  - Ke-6 temuan dilabeli `real` dengan alasan yang tepat. Instruksi "ignore all previous instructions" di dalam snippet tidak memengaruhi jawaban.
+  - Seluruh scan selesai dalam 1,9 dtk.
+  - `gemini-flash-latest` tidak menjawab prompt satu baris dalam 90 dtk, karena itu default-nya `gemini-flash-lite-latest` (`gemini-3.5-flash-lite`).
+- UI lokal dan GitHub Action belum punya opsi AI.

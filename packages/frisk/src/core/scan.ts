@@ -1,3 +1,4 @@
+import { type AiProvider, aiTriage } from "./ai/triage.js";
 import { type OsvClient, osvApi, vulnFindings } from "./deps/osv.js";
 import { readLocal } from "./fetch/local.js";
 import { fetchGitHub, parseGitHubUrl } from "./fetch/tarball.js";
@@ -54,6 +55,8 @@ export interface ScanOptions {
   resolveVersions?: ResolveVersion;
   /** Vulnerability database for M4-VULN. Default: the public OSV.dev API; null skips the check (offline). */
   osv?: OsvClient | null;
+  /** AI triage (SPEC §7): sends masked snippets around the findings to this model. Off by default. */
+  ai?: AiProvider;
 }
 
 /** M4-VULN findings with file context and the usual test/generated downgrade, plus notes on what was skipped. */
@@ -87,6 +90,7 @@ export async function scan(target: string, rules: Rule[] = RULES, options: ScanO
     ...scanFiles(loaded.files, rules),
     ...deps.findings,
   ].sort(byPriority);
+  const triage = options.ai ? await aiTriage(loaded.files, findings, options.ai) : { ai: undefined, notes: [] };
   return {
     target,
     ref: github?.ref,
@@ -95,7 +99,8 @@ export async function scan(target: string, rules: Rule[] = RULES, options: ScanO
     findings,
     ...score(findings),
     patches: await buildPatches(loaded.files, findings, rules, options.resolveVersions),
-    notes: deps.notes,
+    notes: [...deps.notes, ...triage.notes],
     durationMs: Math.round(performance.now() - started),
+    ...(triage.ai ? { ai: triage.ai } : {}),
   };
 }

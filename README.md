@@ -48,6 +48,7 @@ Once published to npm this becomes `npx friskr scan <github-url | folder>`.
 | `--fail-under <n>` | Exit 1 if the score is below `n` (DANGEROUS always exits 1). For CI |
 | `--patch` | Print fixes as a unified diff: `friskr scan . --patch > fixes.diff`, then `git apply fixes.diff` |
 | `--offline` | No network beyond downloading the repo (skips the OSV and version/SHA lookups) |
+| `--ai` | Optional AI triage with Gemini: labels each finding "real" or "likely false positive" and adds a short summary. Needs `GEMINI_API_KEY` (model: `FRISK_AI_MODEL`, default `gemini-flash-lite-latest`). Never changes the score or verdict |
 
 Exit codes: `0` ok, `1` DANGEROUS or below the threshold, `2` error.
 
@@ -123,7 +124,10 @@ patches.
 - **npm, PyPI, GitHub API**: package or action names, only with `--patch` (or the web UI's "Pin versions
   for patches" box), to find versions and commit SHAs.
 
-File contents never leave your machine.
+- **Google Gemini**: only with `--ai`: the 21 lines around each of up to 30 findings, with credentials, assigned
+  secret values and long token-like strings masked, plus the rule and file name.
+
+Without `--ai`, file contents never leave your machine.
 
 ## Limits
 
@@ -141,7 +145,8 @@ Frisk was built for [GenHacks](https://genhacks-open.devpost.com/) in slices, ea
   a reason. See [docs/SECURITY-AUDITS.md](docs/SECURITY-AUDITS.md) and [docs/REVIEW.md](docs/REVIEW.md).
 - The project owner set the scope and made every scoring and policy decision ([SPEC.md](SPEC.md) §17).
 
-Frisk does not need any AI at runtime.
+Frisk does not need any AI at runtime. `--ai` is an optional second opinion: the model reads repo snippets as
+untrusted data inside a per-request delimiter, its answer is checked field by field, and it can only add notes.
 
 ## Development
 

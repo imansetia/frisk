@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { RULES, resolveOnline, scan } from "../core/index.js";
+import { DEFAULT_GEMINI_MODEL, RULES, geminiProvider, resolveOnline, scan } from "../core/index.js";
 import { clean, render, renderMarkdown } from "./render.js";
 import { serve } from "./serve.js";
 
@@ -13,6 +13,8 @@ Scan options:
   --fail-under <n>    Exit 1 if the score is below n (DANGEROUS always exits 1)
   --patch             Print fixes as a unified diff (pins MCP packages via npm/PyPI and actions via GitHub)
   --offline           No network beyond downloading the repo: skips the OSV vulnerability check and pin lookups
+  --ai                AI triage with Gemini (needs GEMINI_API_KEY; model: FRISK_AI_MODEL, default ${DEFAULT_GEMINI_MODEL}).
+                      Sends the masked lines around up to 30 findings. Never changes the score or verdict
   -h, --help          Show this help
 
 serve opens a local web UI on 127.0.0.1 (default port 4873). Nothing leaves this machine except the repo
@@ -29,6 +31,7 @@ async function main(): Promise<number> {
       "fail-under": { type: "string" },
       patch: { type: "boolean" },
       offline: { type: "boolean" },
+      ai: { type: "boolean" },
       port: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
@@ -50,10 +53,14 @@ async function main(): Promise<number> {
   const raw = values["fail-under"];
   const failUnder = raw === undefined ? 0 : raw.trim() === "" ? NaN : Number(raw);
   if (!Number.isFinite(failUnder) || failUnder < 0 || failUnder > 100) throw new Error("--fail-under must be 0-100");
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (values.ai && values.offline) throw new Error("--ai sends code snippets to Gemini and cannot be combined with --offline");
+  if (values.ai && !key) throw new Error("--ai needs the GEMINI_API_KEY environment variable");
 
   const report = await scan(target, RULES, {
     resolveVersions: values.patch && !values.offline ? resolveOnline : undefined,
     osv: values.offline ? null : undefined,
+    ai: values.ai && key ? geminiProvider(key, process.env.FRISK_AI_MODEL?.trim() || DEFAULT_GEMINI_MODEL) : undefined,
   });
   // A diff repeats the lines it changes, secrets included, so JSON carries diffs only when --patch asks for them.
   const json = values.patch ? report : { ...report, patches: report.patches.map(({ diff: _, ...p }) => p) };

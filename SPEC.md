@@ -192,7 +192,10 @@ Repo pihak ketiga dengan temuan M1 critical **tidak di-patch** — pesan: "Do no
 
 - Aktif hanya jika `--ai` dan ada `GEMINI_API_KEY` (adapter `AiProvider` agar bisa diganti).
 - Input: hanya potongan ±10 baris di sekitar tiap temuan (maks 30 temuan), **bukan** seluruh repo; secret disamarkan dulu.
-- Output (divalidasi zod): label `real` / `likely_fp` + alasan, dan ringkasan 2–3 kalimat.
+- Output: label `real` / `likely_fp` + alasan, dan ringkasan 2–3 kalimat. Divalidasi manual per field, tanpa zod
+  (keputusan 27 Nov: tanpa dependensi baru). Jawaban rusak dibuang dan tidak ditebak.
+- Model: `gemini-flash-lite-latest` lewat REST API (tanpa SDK). Bisa diganti dengan `FRISK_AI_MODEL`. `--ai` tidak bisa dipakai bersama `--offline`.
+- Penyamaran snippet: `redactSecrets`, ditambah nilai yang di-assign ke nama key/token/secret/password, ditambah semua deret mirip token ≥ 32 karakter.
 - AI **tidak mengubah verdict atau skor**; hanya menambah anotasi. Gagal/timeout → laporan tetap keluar tanpa bagian `ai`.
 - Isi file target diperlakukan sebagai data tak tepercaya di prompt (dibungkus delimiter, instruksi di dalamnya diabaikan).
 

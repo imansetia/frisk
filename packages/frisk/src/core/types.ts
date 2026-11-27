@@ -78,4 +78,12 @@ export interface Report {
   /** Checks that were skipped or partial, so a clean result is not mistaken for a full one. */
   notes: string[];
   durationMs: number;
+  /** Optional AI triage (`--ai`). Annotations only: it never changes findings, score or verdict. */
+  ai?: AiReport;
+}
+
+export interface AiReport {
+  model: string;
+  summary: string;
+  triage: { ruleId: string; file: string; line: number; label: "real" | "likely_fp"; reason: string }[];
 }

@@ -522,3 +522,47 @@ Checks run:
 ### Summary (Audit #5b)
 - Verified Audit #5 fixes (`d04e22a`): R-57, R-58, R-59, R-62, R-64, R-66, R-67 fully verified; R-60 confirmed not a bug; R-65 partial fix confirmed acceptable as documented; R-56, R-61, R-63 have residual edge cases logged below.
 - New findings logged: 5 total — 0 critical, 0 high, 4 medium (R-68, R-69, R-71, R-72), 1 low (R-70).
+
+
+---
+
+## Audit #5c — Verification of Audit #5b fixes (`d0640c4`)
+
+Verified commit `d0640c4` (plus status record `28b2324`) against Audit #5b findings `R-68`–`R-72`.
+
+Checks run:
+- `npm run typecheck`, `npm run build`, `npm test`: all passed (exit 0; 12 test files, 315/315 tests passed in 15.12 s; `package.json` and `package-lock.json` unchanged since Audit #5).
+- Fix verification summary:
+  - **R-68** (`renderMarkdown()`): tested against GitHub's live Markdown API (`mode: "gfm"`, `context: "sindresorhus/slugify"`). `#1`, `GH-1`, `@mentions`, `https://`/`www.` autolinks, `$math$`/`$$math$$`, `|` table pipes, HTML tags, and leading `- `/`1. `/`# ` in `target` all render as inert plain text with intact 4-column tables. Two remaining GFM vectors (`/issues/<n>` / `/pull/<n>` path-style autolinks, and `[ ]`/`[x]` task-list checkboxes in `notes`) are logged as **R-73**. *(Advisory IDs `GHSA-...` and `CVE-...` also link to `/advisories/...`, without notifications or cross-references, similar to commit SHAs.)*
+  - **R-69** (`action.yml` `mktemp` template): verified fixed (`mktemp "$RUNNER_TEMP/frisk.XXXXXX"` uses portable template syntax compatible with GNU, macOS BSD, and Git Bash `mktemp`).
+  - **R-70** (`action.yml` empty-report handling): verified fixed (`if { [ "$code" -ne 0 ] && [ "$code" -ne 1 ]; } || [ -z "$report" ]; then` catches empty-report crashes regardless of exit code, and `set -e` ensures any JSON/summary failure fails the job; no path found that passes green without scanning).
+  - **R-71** (`secrets.ts` 4 KB lookahead FP): verified fixed for the Audit #5b prose/inline-code/path cases. A remaining doc FP via closing Markdown code fence + `Note:` header + slash path with digit, plus unguarded `PLACEHOLDER` blocks, is logged as **R-75**.
+  - **R-72** (`secrets.ts` wrapped/concatenated real keys): verified fixed for YAML `|`/`|-`/`>-` block scalars, double-quoted `\n`/`\\n` YAML, tab-indented heredocs (`<<-EOF`), multiline/escaped `.env`, encrypted OpenSSL PEM (`Proc-Type:`/`DEK-Info:`), PGP blocks with `Version:`/`Comment:` headers, Go raw backticks, Python implicit concat, and multiline JS arrays. A trailing-`+` bug dropping ~1.56% of real 64-char Ed25519 keys, plus single-line `.env` / Python `b"..."` / PHP / commented key misses, is logged as **R-74**.
+
+### R-73 [medium] `renderMarkdown()` still lets repo text trigger GitHub `/issues/<n>` and `/pull/<n>` autolinks and task-list checkboxes in `notes`
+- Where: `packages/frisk/src/cli/render.ts:53-59,81`
+- Scenario: Tested `renderMarkdown()` output against GitHub's live Markdown API (`POST https://api.github.com/markdown`, `mode: "gfm"`, `context: "sindresorhus/slugify"`):
+  - (a) GitHub's GFM renderer auto-links path-style issue/PR references (`/issues/<n>`, `/pull/<n>`, `owner/repo/issues/<n>`, `github.com/owner/repo/issues/<n>`, and even `https&#58;//github.com/owner/repo/issues/<n>`) into live `<a class="issue-link js-issue-link" href="https://github.com/sindresorhus/slugify/pull/1">/issues/1</a>` links, which create issue/PR cross-reference events when posted in PR comments.
+  - (b) On line 81 (`- ${md(n)}`), `md()` escapes `[` and `]` as `\[` and `\]`, which GitHub unescapes before its task-list filter; a note starting with `[ ] task` or `[x] done` still renders as an interactive `<input type="checkbox">` inside `<ul class="contains-task-list">`.
+- Suggestion: Break `/issues/\d+`, `/pull/\d+`, and `/discussions/\d+` in `md()` (for example by replacing `/` before `issues|pull|discussions` with `&#47;` or full-width `／`, or wrapping `file`/`target` in inline `<code>` spans), and render `[` as `&#91;` (or guard leading `[ ]`/`[x]` in `notes`) if notes can include repo text.
+- Status: open
+
+### R-74 [medium] `secrets.ts` `hasKeyBody()` drops ~1.56% of real Ed25519 PEM keys (ending in `+`) and misses single-line `.env`, Python `b"..."`, PHP `.`, and commented real keys
+- Where: `packages/frisk/src/core/rules/secrets.ts:48-58`
+- Scenario:
+  - (a) A standard PKCS#8 Ed25519 private key is 48 DER bytes = **exact 64 base64 characters** with no `=` padding. Because line 51 strips trailing `+` (`.replace(/^[\s"'`+,(]+|[\s"'`+,);\\]+$/g, "")`, where `+` is a valid base64 character), any real Ed25519 key whose 64th base64 char is `+` (1 in 64, ~1.56% of all generated keys) shrinks to 63 chars and fails `body.length >= 64` (line 57). Verified against `node:crypto` `generateKeyPairSync("ed25519")`: a real 64-char Ed25519 PEM ending in `+` (entropy ~4.9, digits, both cases) returned `detected: false`.
+  - (b) Verified with a real EC P-256 PEM key from `node:crypto`, `hasKeyBody()` also misses: single-line space-separated `.env` (`PRIVATE_KEY="-----BEGIN PRIVATE KEY----- MIIE... -----END PRIVATE KEY-----"`) and unbroken single-line PEM (`-----BEGIN...MIIE...-----END-----`), because `-----END` sits on the same line and breaks `/^[A-Za-z0-9+/=]+$/`; Python byte-string concat (`b"MIIE...\n"`); PHP `.` concat (`"MIIE...\n" .`); single-line JS string arrays (`["-----BEGIN...", "MIIE...", ...]`); and commented-out committed keys (`# MIIE...`, `// MIIE...`, ` * MIIE...`).
+- Suggestion: Slice up to `-----END` before splitting lines (handling single-line PEMs and space-separated base64 tokens), strip `+`/`.` concatenation operators only outside quotes rather than stripping bare `+` from base64 characters, and allow optional leading comment prefixes (`#`, `//`, `*`) and Python `b`/`r` string prefixes before quotes.
+- Status: open
+
+### R-75 [medium] `secrets.ts` `hasKeyBody()` still false-positives on Markdown docs after a closing code fence + `Note:` line or placeholder PEM blocks
+- Where: `packages/frisk/src/core/rules/secrets.ts:48-58,82`
+- Scenario:
+  - (a) Line 51 strips all leading/trailing backticks (`^[\s"'`+,(]+`), turning a closing Markdown code fence (`` ``` ``) into `""` (skipped by `if (line === "") continue`), and line 52's header skip (`/^[A-Za-z-]+:\s/`) matches ordinary prose labels such as `Note: ...`, `Example: ...`, or `Path: ...`. Verified against `secrets.detect()` on `README.md`: a code block showing ``-----BEGIN PRIVATE KEY-----`` closed by `` ``` ``, followed by `Note: save your key under:` and a slash path with a digit (`packages/v2/Authentication/TlsClientCertificateManager/PrivateKeyLoader`), skips the fence and note and flags `M3-SECRET-PRIVATE-KEY` (`high` -> `CAUTION`).
+  - (b) Line 82 skips `PLACEHOLDER.test(...)` when `isKey` is true, so a documentation placeholder block `-----BEGIN PRIVATE KEY-----\nExampleFakePlaceholderKey1234567890AbCdEfGhIjKlMnOpQrStUvWxYz01234\n-----END PRIVATE KEY-----` also flags as `high`.
+- Suggestion: Break on Markdown code fences (` ``` `) instead of stripping triple backticks as quotes, restrict line 52 header skipping to real PEM/PGP headers (`Proc-Type`, `DEK-Info`, `Version`, `Comment`, `Hash`, `Charset`, `MessageID`), and check `PLACEHOLDER.test(body)` before flagging.
+- Status: open
+
+### Summary (Audit #5c)
+- Verified Audit #5b fixes (`d0640c4`): R-69 and R-70 fully verified; R-68, R-71, and R-72 substantially fixed with 3 residual edge cases logged below.
+- New findings logged: 3 total — 0 critical, 0 high, 3 medium (R-73, R-74, R-75), 0 low.

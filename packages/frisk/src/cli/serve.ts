@@ -46,18 +46,32 @@ function allowed(req: IncomingMessage, port: number): boolean {
   return req.headers["sec-fetch-site"] === undefined || ["same-origin", "none"].includes(String(req.headers["sec-fetch-site"]));
 }
 
+/**
+ * The API also needs a custom header. Another site can only send one after a CORS preflight, which this server
+ * never approves, so links, forms, images and browsers without Sec-Fetch-Site cannot start a scan.
+ */
+export const API_HEADER = "x-frisk-ui";
+
 /** The local web UI: a page, its two static files, and GET /api/scan. Bound to 127.0.0.1 by `serve`. */
 export function createFriskServer(options: ServeOptions): Server {
   let running = 0;
-  const server = createServer(async (req, res) => {
-    const port = (server.address() as AddressInfo).port;
-    if (!allowed(req, port)) return json(res, 403, { error: "Only the local Frisk page can use this server." });
+  const server = createServer((req, res) => {
+    // Any error (a malformed URL, a missing UI file) answers this request instead of crashing the server.
+    handle(req, res).catch(() => {
+      if (!res.headersSent) json(res, 400, { error: "Bad request." });
+      else res.destroy();
+    });
+  });
+  async function handle(req: IncomingMessage, res: ServerResponse) {
+    const port = (server.address() as AddressInfo | null)?.port;
+    if (!port || !allowed(req, port)) return json(res, 403, { error: "Only the local Frisk page can use this server." });
     if (req.method !== "GET") return json(res, 405, { error: "Only GET is supported." });
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
 
     const asset = STATIC[url.pathname];
     if (asset) return send(res, 200, asset[1], await readFile(join(UI, asset[0])));
     if (url.pathname !== "/api/scan") return json(res, 404, { error: "Not found." });
+    if (req.headers[API_HEADER] !== "1") return json(res, 403, { error: "Only the local Frisk page can use this server." });
 
     const target = url.searchParams.get("target")?.trim() ?? "";
     if (!target || target.length > MAX_TARGET) return json(res, 400, { error: "Give a GitHub URL or a folder path." });
@@ -75,7 +89,7 @@ export function createFriskServer(options: ServeOptions): Server {
     } finally {
       running--;
     }
-  });
+  }
   return server;
 }
 

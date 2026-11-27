@@ -31,7 +31,7 @@ function visible(text, parentTag) {
 }
 
 function setStatus(text, isError) {
-  $("status").textContent = text;
+  $("status").replaceChildren(visible(text));
   $("status").className = "status" + (isError ? " error" : "");
 }
 
@@ -43,7 +43,8 @@ async function runScan(target) {
   const query = "target=" + encodeURIComponent(target) + ($("patch").checked ? "&patch=1" : "");
   history.replaceState(null, "", "?" + query);
   try {
-    const res = await fetch("/api/scan?" + query);
+    // The custom header is what the server checks to know the request comes from this page (see serve.ts).
+    const res = await fetch("/api/scan?" + query, { headers: { "x-frisk-ui": "1" } });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || "Scan failed (" + res.status + ")");
     report = body;
@@ -139,7 +140,7 @@ function renderPatches() {
       const box = el("div", "patch");
       const bar = el("div", "bar");
       const title = el("div");
-      title.append(el("strong", "", p.file), document.createTextNode(" · " + p.ruleIds.join(", ")));
+      title.append(visible(p.file, "strong"), document.createTextNode(" · " + p.ruleIds.join(", ")));
       const copy = el("button", "secondary", "Copy");
       copy.type = "button";
       copy.addEventListener("click", () => copyText(p.diff, copy));
@@ -190,9 +191,9 @@ $("tab-findings").addEventListener("click", () => selectTab("findings"));
 $("tab-patches").addEventListener("click", () => selectTab("patches"));
 $("copy-all").addEventListener("click", () => copyText(report.patches.map((p) => p.diff).join(""), $("copy-all")));
 
+// A link can fill in the form but never starts a scan by itself; the user presses Scan.
 const initial = new URLSearchParams(location.search);
 if (initial.get("target")) {
   $("target").value = initial.get("target");
   $("patch").checked = initial.get("patch") === "1";
-  runScan(initial.get("target"));
 }

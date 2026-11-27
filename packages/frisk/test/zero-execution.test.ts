@@ -76,4 +76,4 @@ it("src/ and test/ hold no raw invisible or bidi characters (write them as escap
   const offenders: string[] = [];
   for (const f of files) if (raw.test(await readFile(f, "utf8"))) offenders.push(f);
   expect(offenders).toEqual([]);
-});
+}, 20_000); // reads every file: slow disks and virus scanners pushed it past 5 s (audit #5)

@@ -1,6 +1,11 @@
 {
   "lodash/lodash": {
-    "rules": ["M4-MALWARE"],
+    "findings": [
+      {
+        "rule": "M4-MALWARE",
+        "evidence": "fsevents@1.2.2"
+      }
+    ],
     "reason": "True positive. The repo's old package-lock.json (v1) pins fsevents@1.2.2 as an optional dev dependency; OSV lists it as MAL-2023-462 / GHSA-xv2f-5jw4-v95m (fsevents < 1.2.11 downloads binaries from a domain later taken over by an attacker). Cloning lodash and running `npm install` on macOS is exposed; installing the lodash package from npm is not (dev dependencies are not installed for consumers). Kept as DANGEROUS by owner decision, 26 Nov: an attacker can also ship malware through a devDependency."
   }
 }

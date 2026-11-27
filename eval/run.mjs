@@ -10,9 +10,13 @@ const repos = (await readFile(join(here, "repos.txt"), "utf8"))
   .map((l) => l.trim())
   .filter((l) => l && !l.startsWith("#"));
 
-// DANGEROUS verdicts a human checked and found to be real, with the reason (eval/reviewed.json).
+// DANGEROUS verdicts a human checked and found to be real: the exact findings (rule + evidence) and the reason.
 const reviewed = JSON.parse(await readFile(join(here, "reviewed.json"), "utf8"));
 const PARALLEL = 3;
+const isReviewed = (review, findings) => {
+  const critical = findings.filter((f) => f.severity === "critical");
+  return Boolean(review) && critical.length > 0 && critical.every((f) => review.findings.some((r) => r.rule === f.ruleId && f.evidence.includes(r.evidence)));
+};
 const results = [];
 for (let i = 0; i < repos.length; i += PARALLEL) {
   results.push(
@@ -27,8 +31,9 @@ for (let i = 0; i < repos.length; i += PARALLEL) {
             repo, verdict: report.verdict, score: report.score, files: report.scannedFiles, ms: report.durationMs,
             critical: count("critical"), high: count("high"), medium: count("medium"), low: count("low"),
             highPlus: highPlus.map((f) => `${f.ruleId} ${f.file}:${f.line}`), notes: report.notes,
-            // Reviewed only if every critical finding comes from a rule the review covers.
-            reviewed: Boolean(reviewed[repo]) && report.findings.filter((f) => f.severity === "critical").every((f) => reviewed[repo].rules.includes(f.ruleId)),
+            // Reviewed only if the repo is DANGEROUS because of critical findings, and each one is a finding the review
+            // names (rule and evidence). A new critical, or DANGEROUS from a low score alone, still counts as unexplained.
+            reviewed: isReviewed(reviewed[repo], report.findings),
           };
         } catch (err) {
           process.stderr.write(`${repo}: ERROR ${err.message}\n`);
@@ -53,6 +58,7 @@ const lines = [
   "",
   "| Criterion (SPEC §13) | Target | Result |",
   "|---|---|---|",
+  `| Repos scanned without error | all | ${pass(ok.length === results.length)} ${ok.length}/${results.length} |`,
   `| Repos with verdict DANGEROUS, not explained by review | 0 | ${pass(dangerous.length === 0)} ${dangerous.length}${dangerous.length ? ` (${dangerous.map((r) => r.repo).join(", ")})` : ""} |`,
   `| Reviewed true positives (see below) | — | ${truePositives.length}${truePositives.length ? ` (${truePositives.map((r) => r.repo).join(", ")})` : ""} |`,
   `| Findings of high or worse per repo (average) | ≤ 1 | ${pass(avgHigh <= 1)} ${avgHigh.toFixed(2)} |`,
@@ -84,3 +90,4 @@ const lines = [
 ];
 await writeFile(join(here, "RESULTS.md"), lines.join("\n"));
 process.stderr.write(`\nWrote eval/RESULTS.md: ${dangerous.length} DANGEROUS, ${avgHigh.toFixed(2)} high+ per repo\n`);
+process.exitCode = dangerous.length || ok.length < results.length || avgHigh > 1 ? 1 : 0;

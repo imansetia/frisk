@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type OsvClient, vulnFindings } from "../src/core/deps/osv.js";
+import { doNotInstall } from "../src/core/patch/index.js";
 import { dependencies, minVersion, parseManifest } from "../src/core/rules/deps/manifests.js";
 import { oneEditApart, typosquat } from "../src/core/rules/deps/typosquat.js";
 import { RULES } from "../src/core/rules/index.js";
@@ -164,6 +165,8 @@ describe("audit #4 regressions (M4)", () => {
     const osv = fakeOsv({ "npm:evil-pkg@1.0.0": [{ id: "MAL-2025-1234", severity: null }] });
     const { findings } = await vulnFindings([file("docs/package.json", JSON.stringify({ devDependencies: { "evil-pkg": "^1.0.0" } }))], osv);
     expect(findings.map((f) => [f.ruleId, f.severity, f.module])).toEqual([["M4-MALWARE", "critical", "install"]]);
+    // R-60: so the repo gets "Do not install" and no patches.
+    expect(doNotInstall(findings.map((f) => ({ ...f, context: "source" as const })))).toBe(true);
   });
   it("R-49: an exact pin elsewhere still gets severity details", async () => {
     const osv = fakeOsv({ "npm:lodash@4.17.4": [{ id: "GHSA-1", severity: "critical" }] });

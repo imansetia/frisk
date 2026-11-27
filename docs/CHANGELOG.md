@@ -236,3 +236,22 @@ Scan folder lokal lewat UI membaca path apa pun yang bisa dibaca pengguna; ini s
 - XSS dan spoofing di UI dan Markdown.
 - `action.yml`: injeksi, supply chain, exit code.
 - Akurasi eval dan README.
+
+## Perbaikan audit #5 (26 Nov 2026)
+
+Status setiap temuan (R-56 s.d. R-67) ada di `docs/REVIEW.md`. 10 temuan diperbaiki penuh, R-65 diperbaiki sebagian, dan R-60 bukan bug.
+- **GitHub Action:**
+  - `--` sebelum target. Semua exit code selain 0/1 dianggap error, dan `set -e` aktif lagi setelah scan (R-56).
+  - Laporan JSON tidak lagi ditulis ke file, hanya disimpan di memori. CLI `--json` hanya membawa diff patch bila ada `--patch` (R-57).
+  - Ada cek Node 22+. Pesan error ditulis sebagai blok kode berindentasi (R-65).
+- **Server lokal:**
+  - URL rusak dijawab 400 tanpa membuat server crash (R-58).
+  - API mewajibkan header `X-Frisk-UI: 1`, sehingga situs lain tidak bisa memulai scan. Link `?target=` hanya mengisi form (R-59).
+  - `--port` kosong ditolak (R-66).
+- **Markdown:** diuji lewat Markdown API GitHub. Ternyata `&#64;` tetap menjadi mention. Sekarang `@` ditulis sebagai `＠`, `&` di-escape,
+  dan autolink dipatahkan. `clean()` juga menangkap soft hyphen (R-61).
+- **UI:** nama file patch dan teks status menandai karakter tersembunyi, dan penanda `U+XXXX` tidak lagi memecah baris diff (R-62).
+- **Secret:** badan private key harus berupa deret base64 tanpa spasi minimal 40 karakter yang acak. Prosa dan placeholder tidak lagi ditandai (R-63).
+- **Eval:** review mencocokkan rule dan evidence, repo yang error dihitung, dan `npm run eval` keluar dengan kode 1 bila ada kriteria yang gagal (R-64).
+- **README:** mencantumkan `--markdown`, opsi `serve`, `setup-node`, dan lalu lintas ke npm registry (R-67, R-65).
+- **Tes:** 313 kasus. Guard karakter tersembunyi diberi timeout 20 detik karena disk lambat.

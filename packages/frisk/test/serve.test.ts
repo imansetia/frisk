@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { renderMarkdown } from "../src/cli/render.js";
-import { createFriskServer } from "../src/cli/serve.js";
+import { API_HEADER, createFriskServer } from "../src/cli/serve.js";
 import type { Report } from "../src/core/types.js";
 
 const server = createFriskServer({ port: 0, offline: true });
@@ -26,7 +26,7 @@ afterAll(async () => {
 /** A raw request, so tests can send any Host/Origin header (fetch would not allow overriding Host). */
 function get(path: string, headers: Record<string, string> = {}, method = "GET") {
   return new Promise<{ status: number; headers: Record<string, unknown>; body: string }>((resolve, reject) => {
-    const req = request({ host: "127.0.0.1", port, path, method, headers: { host: `127.0.0.1:${port}`, ...headers } }, (res) => {
+    const req = request({ host: "127.0.0.1", port, path, method, headers: { host: `127.0.0.1:${port}`, [API_HEADER]: "1", ...headers } }, (res) => {
       let body = "";
       res.on("data", (c) => (body += c));
       res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
@@ -52,6 +52,16 @@ describe("friskr serve", () => {
     expect((await get("/api/scan?target=.", { origin: "https://evil.example" })).status).toBe(403);
     expect((await get("/api/scan?target=.", { "sec-fetch-site": "cross-site" })).status).toBe(403);
     expect((await get("/", { host: `localhost:${port}`, "sec-fetch-site": "same-origin" })).status).toBe(200);
+  });
+
+  it("R-59: the API needs the page's own header, which other sites cannot send without a preflight", async () => {
+    expect((await get(`/api/scan?target=${encodeURIComponent(dir)}`, { [API_HEADER]: "" })).status).toBe(403);
+    expect((await get("/api/scan?target=.", {}, "OPTIONS")).status).toBe(405);
+  });
+
+  it("R-58: a malformed request URL gets 400 and the server keeps running", async () => {
+    expect((await get("//[")).status).toBe(400);
+    expect((await get("/")).status).toBe(200);
   });
 
   it("only answers GET", async () => {
@@ -84,6 +94,13 @@ describe("renderMarkdown", () => {
     expect(row.split(/(?<!\\)\|/).length).toBe(6); // exactly 4 cells
     expect(out).not.toMatch(/<img|@octocat|(?<!\\)`code|(?<!\\)\]\(http/);
     expect(out).toContain("Do not install");
+  });
+  it("R-61: no autolinks, and no entity GitHub would decode back into a mention", () => {
+    // GitHub's Markdown API (checked 26 Nov) links "&#64;user" and "a&#64;b.com" but not "＠user" or "https&#58;//".
+    const out = renderMarkdown(report("&#64;octocat a@b.com https://evil.example WWW.evil.example soft\u00ADhyphen"));
+    expect(out).not.toMatch(/@|&#64;|:\/\/|www\./i);
+    expect(out).toContain("&amp;\\#64;octocat");
+    expect(out).not.toContain("\u00AD");
   });
 });
 

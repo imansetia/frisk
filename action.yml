@@ -31,6 +31,7 @@ runs:
       shell: bash
       working-directory: ${{ github.action_path }}
       run: |
+        node -e 'if (+process.versions.node.split(".")[0] < 22) { console.error("Frisk needs Node.js 22 or newer: run actions/setup-node with node-version 22 before this action."); process.exit(1); }'
         npm ci --no-audit --no-fund --ignore-scripts
         npm run build
 
@@ -45,22 +46,28 @@ runs:
         FAIL_UNDER: ${{ inputs.fail-under }}
         OFFLINE: ${{ inputs.offline }}
       run: |
-        set +e
-        flags=(--fail-under "$FAIL_UNDER")
+        flags=(--json --fail-under "$FAIL_UNDER")
         if [ "$OFFLINE" = "true" ]; then flags+=(--offline); fi
-        # One scan: the JSON report feeds both the job summary and the step outputs.
-        node "$FRISK" scan "$TARGET" --json "${flags[@]}" > "$RUNNER_TEMP/frisk.json" 2> "$RUNNER_TEMP/frisk.err"
+        err="$(mktemp -p "$RUNNER_TEMP")"
+        trap 'rm -f "$err"' EXIT
+        # One scan, kept in memory (never in a file): the JSON report feeds the job summary and the step outputs.
+        # "--" ends the options, so a target such as "--help" is scanned as a path instead of read as a flag.
+        set +e
+        report="$(node "$FRISK" scan "${flags[@]}" -- "$TARGET" 2> "$err")"
         code=$?
-        if [ "$code" -eq 2 ]; then
-          { echo "## Frisk could not scan"; echo; echo '```'; cat "$RUNNER_TEMP/frisk.err"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          cat "$RUNNER_TEMP/frisk.err" >&2
+        set -e
+        # 0 and 1 are verdicts; anything else (2, a crash, out of memory) is an error and fails the job.
+        if [ "$code" -ne 0 ] && [ "$code" -ne 1 ]; then
+          # Indented code block: error text cannot close it the way it could close a ``` fence.
+          { echo "## Frisk could not scan (exit $code)"; echo; sed 's/^/    /' "$err"; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$err" >&2
           exit 2
         fi
-        node --input-type=module -e '
+        printf '%s' "$report" | node --input-type=module -e '
           import { readFileSync, appendFileSync } from "node:fs";
           import { pathToFileURL } from "node:url";
           const { renderMarkdown } = await import(pathToFileURL(process.env.RENDER).href);
-          const report = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/frisk.json", "utf8"));
+          const report = JSON.parse(readFileSync(0, "utf8"));
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, renderMarkdown(report) + "\n");
           appendFileSync(process.env.GITHUB_OUTPUT, "verdict=" + report.verdict + "\nscore=" + report.score + "\n");
         '

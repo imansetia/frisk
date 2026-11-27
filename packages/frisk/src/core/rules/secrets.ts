@@ -40,13 +40,14 @@ function rustTestBlocks(file: SourceFile): [number, number][] {
 const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|Pipfile\.lock|Cargo\.lock|go\.sum)$/;
 
 /**
- * True when real key material follows the BEGIN line (up to END, or the next 4 KB): at least 64 base64 characters.
- * Docs show `-----BEGIN … KEY-----\n...\n-----END …-----` as a placeholder (upstash/context7).
+ * True when real key material follows the BEGIN line (up to END, or the next 4 KB): an unbroken, random-looking run
+ * of at least 40 base64 characters (PEM lines are 64). Docs show `-----BEGIN … KEY-----\n...\n-----END …-----` or a
+ * sentence as a placeholder (upstash/context7); prose has spaces and placeholders are not random.
  */
 function hasKeyBody(text: string, from: number): boolean {
   const end = text.indexOf("-----END", from);
   const body = text.slice(from, end === -1 ? from + 4096 : end).replace(/\\n/g, "");
-  return (body.match(/[A-Za-z0-9+/=]/g)?.length ?? 0) >= 64;
+  return [...body.matchAll(/[A-Za-z0-9+/=]{40,}/g)].some(([run]) => entropy(run) >= 4);
 }
 
 /** Shannon entropy in bits per character; real keys are random, docs examples often are not. */

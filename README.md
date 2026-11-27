@@ -43,7 +43,8 @@ Once published to npm this becomes `npx friskr scan <github-url | folder>`.
 
 | Option | |
 |---|---|
-| `--json` | Print the full report as JSON |
+| `--json` | Print the full report as JSON (patch diffs only together with `--patch`) |
+| `--markdown` | Print a Markdown summary, for CI job summaries and PR comments |
 | `--fail-under <n>` | Exit 1 if the score is below `n` (DANGEROUS always exits 1). For CI |
 | `--patch` | Print fixes as a unified diff: `friskr scan . --patch > fixes.diff`, then `git apply fixes.diff` |
 | `--offline` | No network beyond downloading the repo (skips the OSV and version/SHA lookups) |
@@ -54,10 +55,12 @@ Exit codes: `0` ok, `1` DANGEROUS or below the threshold, `2` error.
 
 ```sh
 node packages/frisk/dist/cli/index.js serve        # later: npx friskr serve
+# options: --port <n> (default 4873), --offline (no OSV check, no version lookups)
 ```
 
 Opens `http://127.0.0.1:4873`: paste a GitHub URL or a folder path, read the verdict and findings, copy patches. The
 server listens on loopback only, refuses other hosts and cross-site requests, and renders repo text as plain text.
+A link to the page can fill in the form, but only you start a scan.
 There is no hosted Frisk: you run it, so the code you scan never passes through anyone else's server.
 
 ### GitHub Action
@@ -72,13 +75,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4   # pin to a commit SHA in real use
+      - uses: actions/setup-node@v4 # Frisk needs Node 22+
+        with:
+          node-version: 22
       - uses: imansetia/frisk@main  # pin to a commit SHA in real use
         with:
           fail-under: 50            # optional; DANGEROUS always fails
 ```
 
 The job fails on DANGEROUS (or below `fail-under`), writes a Markdown summary to the job page, and exposes `verdict`
-and `score` as outputs. It runs on your runner; nothing is sent to Frisk's authors.
+and `score` as outputs. It runs on your runner; nothing is sent to Frisk's authors. Until Frisk is on npm, the
+action builds itself on each run (`npm ci --ignore-scripts` from registry.npmjs.org, then `tsc`).
 
 ## What it checks
 
@@ -113,7 +120,8 @@ patches.
 
 - **GitHub**: the repo download (one tarball, read in memory, never written to disk).
 - **OSV.dev**: package names and versions from the manifests, for M4. Skipped with `--offline`.
-- **npm, PyPI, GitHub API**: package or action names, only with `--patch`, to find versions and commit SHAs.
+- **npm, PyPI, GitHub API**: package or action names, only with `--patch` (or the web UI's "Pin versions
+  for patches" box), to find versions and commit SHAs.
 
 File contents never leave your machine.
 

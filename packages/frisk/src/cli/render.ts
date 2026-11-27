@@ -13,7 +13,7 @@ const SEVERITY_COLOR: Record<Severity, "red" | "magenta" | "yellow" | "gray"> = 
 // Text from the scanned repo (paths, evidence, server names, errors) must not drive the terminal or forge lines:
 // no ANSI escapes, control characters or newlines, no line/paragraph separators, bidi or invisible characters.
 export const clean = (s: string) =>
-  s.replace(/[\u0000-\u001f\u007f-\u009f\u061C\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2069\uFEFF\u{E0000}-\u{E01EF}]/gu, "\uFFFD");
+  s.replace(/[\u0000-\u001f\u007f-\u009f\u00AD\u061C\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2069\uFEFF\u{E0000}-\u{E01EF}]/gu, "\uFFFD");
 
 export function render(report: Report): string {
   const out = [
@@ -44,11 +44,16 @@ export function render(report: Report): string {
 }
 
 /**
- * Repo text made inert for Markdown: no HTML, no table breaks, no code spans or links, no @mentions
- * (a PR comment would notify the named user).
+ * Repo text made inert for Markdown: no HTML or entities, no table breaks, no code spans, links or autolinks, no
+ * @mentions (a PR comment would notify the named user). GitHub decodes entities before it looks for mentions and
+ * emails, so "@" becomes the full-width "＠" rather than "&#64;" (checked against GitHub's Markdown API, 26 Nov).
  */
+const MD_CHAR: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "@": "＠" };
 const md = (s: string) =>
-  clean(s).replace(/[\\`*_[\]|<>#~@]/g, (c) => (c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === "@" ? "&#64;" : `\\${c}`));
+  clean(s)
+    .replace(/[\\`*_[\]|<>#~@&]/g, (c) => MD_CHAR[c] ?? `\\${c}`)
+    .replace(/:\/\//g, "&#58;//")
+    .replace(/www\./gi, (w) => `${w.slice(0, 3)}&#46;`);
 
 const MD_LIMIT = 50;
 

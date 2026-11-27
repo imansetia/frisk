@@ -8,7 +8,7 @@ const HELP = `Usage: friskr scan <github-url | folder> [options]
        friskr serve [--port <n>] [--offline]
 
 Scan options:
-  --json              Print the report as JSON
+  --json              Print the report as JSON (patch diffs only together with --patch)
   --markdown          Print a Markdown summary (for CI job summaries and PR comments)
   --fail-under <n>    Exit 1 if the score is below n (DANGEROUS always exits 1)
   --patch             Print fixes as a unified diff (pins MCP packages via npm/PyPI and actions via GitHub)
@@ -36,7 +36,7 @@ async function main(): Promise<number> {
   const [command, target] = positionals;
 
   if (command === "serve" && !values.help && positionals.length === 1) {
-    const port = values.port === undefined ? 4873 : Number(values.port);
+    const port = values.port === undefined ? 4873 : values.port.trim() === "" ? NaN : Number(values.port);
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port must be 0-65535");
     const { url } = await serve({ port, offline: Boolean(values.offline) });
     console.log(`Frisk is running at ${url}  (Ctrl+C to stop)`);
@@ -55,7 +55,9 @@ async function main(): Promise<number> {
     resolveVersions: values.patch && !values.offline ? resolveOnline : undefined,
     osv: values.offline ? null : undefined,
   });
-  if (values.json) console.log(JSON.stringify(report, null, 2));
+  // A diff repeats the lines it changes, secrets included, so JSON carries diffs only when --patch asks for them.
+  const json = values.patch ? report : { ...report, patches: report.patches.map(({ diff: _, ...p }) => p) };
+  if (values.json) console.log(JSON.stringify(json, null, 2));
   else if (values.markdown) console.log(renderMarkdown(report));
   else if (values.patch) {
     // Raw diff on stdout so it can be redirected to a file; the summary goes to stderr.

@@ -121,6 +121,9 @@ describe("M3-SECRET-*", () => {
     expect(scanFiles([file("tests/certs/server.key", `-----BEGIN PRIVATE KEY-----${KEY_BODY}`)], [secrets]).map((f) => f.severity)).toEqual(["medium"]);
     // Docs placeholders (upstash/context7) carry no key material.
     expect(run(secrets, "-----BEGIN OPENSSH PRIVATE KEY-----\n...\n-----END OPENSSH PRIVATE KEY-----\n", "docs/setup.mdx")).toEqual([]);
+    // R-63: prose or a sentence placeholder after the header is not key material either.
+    expect(run(secrets, "Paste your `-----BEGIN PRIVATE KEY-----` block into the settings page and keep the file somewhere safe, never in git.\n", "README.md")).toEqual([]);
+    expect(run(secrets, "-----BEGIN RSA PRIVATE KEY-----\n<replace this placeholder with your actual RSA private key from your cloud provider>\n-----END RSA PRIVATE KEY-----\n", "docs/setup.md")).toEqual([]);
   });
   it("ignores documentation examples, low-entropy dummies and lockfiles", () => {
     const text = `AKIAIOSFODNN7EXAMPLE\nsk-proj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n${token("gh", "p_", "a".repeat(36))}\n`;

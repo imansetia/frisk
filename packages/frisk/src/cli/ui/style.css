@@ -116,7 +116,7 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 .patch { margin-top: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .patch .bar { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .patch pre { margin: 0; padding: 10px 0; overflow-x: auto; }
-.patch pre span { display: block; padding: 0 12px; white-space: pre; }
+.patch pre > span { display: block; padding: 0 12px; white-space: pre; }
 .patch .add { background: var(--add); }
 .patch .del { background: var(--del); }
 .patch .hunk { color: var(--muted); }

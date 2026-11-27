@@ -255,3 +255,16 @@ Status setiap temuan (R-56 s.d. R-67) ada di `docs/REVIEW.md`. 10 temuan diperba
 - **Eval:** review mencocokkan rule dan evidence, repo yang error dihitung, dan `npm run eval` keluar dengan kode 1 bila ada kriteria yang gagal (R-64).
 - **README:** mencantumkan `--markdown`, opsi `serve`, `setup-node`, dan lalu lintas ke npm registry (R-67, R-65).
 - **Tes:** 313 kasus. Guard karakter tersembunyi diberi timeout 20 detik karena disk lambat.
+
+## Perbaikan audit #5b (27 Nov 2026)
+
+Status setiap temuan (R-68 s.d. R-72) ada di `docs/REVIEW.md`. Kelimanya diperbaiki.
+- **Markdown (R-68):** diuji lagi lewat Markdown API GitHub. Ternyata `\$` tetap menjadi math, dan `\|` tetap memecah baris tabel.
+  - Sekarang `#` dan `$` ditulis full-width (`＃`, `＄`), `|` menjadi `&#124;`, dan `GH-1` memakai non-breaking hyphen.
+  - Baris target diawali "Scanned", sehingga tidak bisa membuka list.
+  - Hasil render: tanpa link, mention, referensi issue, math, maupun list.
+- **Action:** `mktemp` memakai template agar jalan di macOS (R-69). Laporan kosong dianggap error, sehingga crash Node dengan exit 1 tidak lagi lolos (R-70).
+- **Private key (R-71, R-72):** hanya membaca baris tepat setelah `BEGIN` sampai baris pertama yang bukan base64, lalu menggabungkan baris-baris itu.
+  - Path dan URL di dokumentasi tidak lagi ditandai.
+  - Kunci yang dibungkus 32/36 karakter, CRLF, JSON `\n`, atau dipecah lewat konkatenasi `+` kini terdeteksi.
+- **Tes:** 315 kasus.

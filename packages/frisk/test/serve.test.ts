@@ -99,8 +99,16 @@ describe("renderMarkdown", () => {
     // GitHub's Markdown API (checked 26 Nov) links "&#64;user" and "a&#64;b.com" but not "＠user" or "https&#58;//".
     const out = renderMarkdown(report("&#64;octocat a@b.com https://evil.example WWW.evil.example soft\u00ADhyphen"));
     expect(out).not.toMatch(/@|&#64;|:\/\/|www\./i);
-    expect(out).toContain("&amp;\\#64;octocat");
+    expect(out).toContain("&amp;＃64;octocat");
     expect(out).not.toContain("\u00AD");
+  });
+  it("R-68: no issue references, math or list markers from repo text", () => {
+    // GitHub (checked 27 Nov) links "#1", "\#1", "GH-1" and "o/r#1", renders "$x$" and "\$x\$" as math, and splits a
+    // table row at "\|"; full-width "\uFF03"/"\uFF04", "&#124;" and "GH&#8209;1" stay plain text.
+    const r = report("Fixes #1 GH-1 o/r#1 $E=mc^2$ $$x$$ a|b", "x|y.js");
+    const out = renderMarkdown({ ...r, target: "- injected" });
+    expect(out).not.toMatch(/(?<!&)#1|\$|\|b|\|y|GH-1/i); // "&#124;" is our own pipe entity
+    expect(out).toContain("Scanned - injected");
   });
 });
 

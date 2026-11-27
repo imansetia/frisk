@@ -48,7 +48,8 @@ runs:
       run: |
         flags=(--json --fail-under "$FAIL_UNDER")
         if [ "$OFFLINE" = "true" ]; then flags+=(--offline); fi
-        err="$(mktemp -p "$RUNNER_TEMP")"
+        # Template form: BSD mktemp on macOS runners has no -p.
+        err="$(mktemp "$RUNNER_TEMP/frisk.XXXXXX")"
         trap 'rm -f "$err"' EXIT
         # One scan, kept in memory (never in a file): the JSON report feeds the job summary and the step outputs.
         # "--" ends the options, so a target such as "--help" is scanned as a path instead of read as a flag.
@@ -56,8 +57,9 @@ runs:
         report="$(node "$FRISK" scan "${flags[@]}" -- "$TARGET" 2> "$err")"
         code=$?
         set -e
-        # 0 and 1 are verdicts; anything else (2, a crash, out of memory) is an error and fails the job.
-        if [ "$code" -ne 0 ] && [ "$code" -ne 1 ]; then
+        # 0 and 1 with a report are verdicts; anything else (2, a crash, out of memory, Node's own exit 1 on a
+        # startup error, which prints no report) is an error and fails the job.
+        if { [ "$code" -ne 0 ] && [ "$code" -ne 1 ]; } || [ -z "$report" ]; then
           # Indented code block: error text cannot close it the way it could close a ``` fence.
           { echo "## Frisk could not scan (exit $code)"; echo; sed 's/^/    /' "$err"; } >> "$GITHUB_STEP_SUMMARY"
           cat "$err" >&2

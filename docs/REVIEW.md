@@ -488,19 +488,19 @@ Checks run:
   - (a) Because `md()` escapes `#` as `\#`, Markdown unescapes `\#1` back to literal `#1` before GitHub's GFM reference filter runs. Repo text containing `GH-1`, `gh-2`, `#1`, `sindresorhus/slugify#1`, `Fixes GH-1`, `&#0000064;` (escaped to `&amp;\#0000064;`, whose `#0000064` links to issue `#64`), or bare commit SHAs (`d04e22a` / 40-char SHA) renders as live `<a class="issue-link">` / `<a class="commit-link">` links. When `--markdown` output is posted in a PR comment, repo-controlled strings like `Fixes #1` create real cross-reference timeline events on unrelated issues/PRs.
   - (b) `$` is not escaped, so `$E=mc^2$` and `$$x^2$$` render as live `<math>` elements inside the table; and a `target` starting with `- ` (e.g. `- injected list item`) turns line 61 into a `<ul dir="auto">` list item.
 - Suggestion: Replace `#` with full-width `＃` (matching `@` -> `＠`) or wrap repo-controlled paths/targets in inline `<code>` spans (which disables GitHub's GFM reference and math filters), break `GH-\d+` / hex SHA patterns outside code spans, escape `$` as `\$`, and guard leading list markers on line 61.
-- Status: open
+- Status: fixed, and wider than reported: GitHub's Markdown API (27 Nov) also renders `\$x\$` as math and splits a table row at `\|`, so both escapes were ineffective. `md()` now writes `#` and `$` as full-width `＃`/`＄` (like `@`), `|` as `&#124;`, and `GH-1` with a non-breaking hyphen; the target line starts with "Scanned", so it cannot open a list. Rendered through the API with `context: sindresorhus/slugify`: no links, mentions, references, math or lists, and the table stays intact. Not changed: text that happens to equal a commit SHA of the repo the summary is shown in can still link to that commit (a link only, no notification or cross-reference).
 
 ### R-69 [medium] `action.yml` uses GNU-only `mktemp -p`, breaking the GitHub Action on `macos-latest` runners
 - Where: `action.yml:54`
 - Scenario: `err="$(mktemp -p "$RUNNER_TEMP")"` uses GNU coreutils' `-p` option. On macOS runners (`runs-on: macos-latest`), BSD `mktemp` rejects `-p` (`mktemp: illegal option -- p`, exit `1`), aborting the Scan step before Frisk runs.
 - Suggestion: Use the portable template syntax `err="$(mktemp "${RUNNER_TEMP:-/tmp}/frisk.XXXXXX")"`, which works on GNU/Linux, macOS BSD, and Windows Git Bash runners.
-- Status: open
+- Status: fixed: `mktemp "$RUNNER_TEMP/frisk.XXXXXX"` (template form, works with BSD mktemp).
 
 ### R-70 [low] `action.yml` drops stderr and fails with `SyntaxError` when `node "$FRISK"` crashes with exit code `1`
 - Where: `action.yml:59-74`
 - Scenario: Node.js exits with code `1` on uncaught startup/module errors (for example `ERR_MODULE_NOT_FOUND` if the build artifact is missing). Because line 61 only enters the error branch when `[ "$code" -ne 0 ] && [ "$code" -ne 1 ]`, a code-`1` crash with an empty `$report` skips printing `$err` to stderr and `$GITHUB_STEP_SUMMARY` (the `trap` then deletes `$err`), and line 73 fails with an unhelpful `SyntaxError: Unexpected end of JSON input`.
 - Suggestion: Treat an empty report as an error as well: `if ([ "$code" -ne 0 ] && [ "$code" -ne 1 ]) || [ -z "$report" ]; then`.
-- Status: open
+- Status: fixed: an empty report is an error too, whatever the exit code; a simulated crash (missing build, Node exit 1) now fails with exit 2 and shows stderr in the summary.
 
 ### R-71 [medium] `secrets.ts` `hasKeyBody()` false-positives on docs mentioning a PEM `BEGIN` header without `END` when a 40+ char path, URL, or hash appears within 4 KB
 - Where: `packages/frisk/src/core/rules/secrets.ts:46-50`
@@ -509,7 +509,7 @@ Checks run:
   - ``Look for `-----BEGIN RSA PRIVATE KEY-----` in `com/amazonaws/services/secretsmanager/model/GetSecretValueRequest`.`` -> flagged `high`.
   - ``See `-----BEGIN PRIVATE KEY-----` docs at https://docs.example.com/Security/Authentication/TlsClientCertificateSetupGuide`` -> flagged `high`.
 - Suggestion: Only inspect the text immediately after the `BEGIN` marker (skipping optional PEM headers such as `Proc-Type:`/`DEK-Info:`, quotes, and line breaks) and require the next non-whitespace token to be base64 key material, instead of scanning 4 KB forward into unrelated prose or paths.
-- Status: open
+- Status: fixed: `hasKeyBody()` no longer scans 4 KB ahead. It reads the lines right after the BEGIN marker and stops at the first line that is not base64 (skipping blank lines and PEM headers); the joined body must be 64+ characters with entropy of at least 4 bits/char and contain digits and both cases. The three docs examples are tests.
 
 ### R-72 [medium] `secrets.ts` `hasKeyBody()` misses real PEM private keys wrapped under 40 chars/line or split into short string chunks
 - Where: `packages/frisk/src/core/rules/secrets.ts:46-50`
@@ -517,7 +517,7 @@ Checks run:
   - Wrapped at 32 or 36 chars per line (valid PEM per RFC 7468) -> not detected.
   - Split across JS string concatenation in 32-char chunks (`"..." + "..."`) -> not detected.
 - Suggestion: When a matching `-----END` is present (or across consecutive base64-only lines immediately after `BEGIN`), join those base64 lines by stripping line breaks before checking total length (>= 64) and Shannon entropy (>= 4), so short-wrapped real keys are detected while prose with spaces still fails.
-- Status: open
+- Status: fixed: the lines are joined before the check, so keys wrapped at 32 or 36 characters, CRLF, `\n`-escaped JSON, and keys split across quoted `+` concatenation are found (tests generate a fresh P-256 key with `node:crypto` for each layout; no key is committed).
 
 ### Summary (Audit #5b)
 - Verified Audit #5 fixes (`d04e22a`): R-57, R-58, R-59, R-62, R-64, R-66, R-67 fully verified; R-60 confirmed not a bug; R-65 partial fix confirmed acceptable as documented; R-56, R-61, R-63 have residual edge cases logged below.

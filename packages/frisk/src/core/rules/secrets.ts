@@ -40,14 +40,21 @@ function rustTestBlocks(file: SourceFile): [number, number][] {
 const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|Pipfile\.lock|Cargo\.lock|go\.sum)$/;
 
 /**
- * True when real key material follows the BEGIN line (up to END, or the next 4 KB): an unbroken, random-looking run
- * of at least 40 base64 characters (PEM lines are 64). Docs show `-----BEGIN … KEY-----\n...\n-----END …-----` or a
- * sentence as a placeholder (upstash/context7); prose has spaces and placeholders are not random.
+ * True when real key material follows the BEGIN marker: the lines right after it, read up to the first line that is
+ * not base64, join into 64+ random-looking characters. Lines may be wrapped at any width, `\n`-escaped, quoted or
+ * joined with `+`; PEM headers (`Proc-Type: …`) are skipped. Docs show `...`, a sentence or a file path there
+ * (upstash/context7, audit #5b); those have spaces or punctuation, stop the body, and leave too little behind.
  */
 function hasKeyBody(text: string, from: number): boolean {
-  const end = text.indexOf("-----END", from);
-  const body = text.slice(from, end === -1 ? from + 4096 : end).replace(/\\n/g, "");
-  return [...body.matchAll(/[A-Za-z0-9+/=]{40,}/g)].some(([run]) => entropy(run) >= 4);
+  let body = "";
+  for (const raw of text.slice(from, from + 8192).replace(/\\r|\\n/g, "\n").split("\n")) {
+    const line = raw.trim().replace(/^[\s"'`+,(]+|[\s"'`+,);\\]+$/g, "");
+    if (line === "" || /^[A-Za-z-]+:\s/.test(line)) continue;
+    if (!/^[A-Za-z0-9+/=]+$/.test(line)) break;
+    body += line;
+  }
+  // Random base64 has digits and both cases; a long path like com/amazon/services/Model usually lacks a digit.
+  return body.length >= 64 && entropy(body) >= 4 && /\d/.test(body) && /[a-z]/.test(body) && /[A-Z]/.test(body);
 }
 
 /** Shannon entropy in bits per character; real keys are random, docs examples often are not. */

@@ -44,16 +44,19 @@ export function render(report: Report): string {
 }
 
 /**
- * Repo text made inert for Markdown: no HTML or entities, no table breaks, no code spans, links or autolinks, no
- * @mentions (a PR comment would notify the named user). GitHub decodes entities before it looks for mentions and
- * emails, so "@" becomes the full-width "＠" rather than "&#64;" (checked against GitHub's Markdown API, 26 Nov).
+ * Repo text made inert for Markdown: no HTML or entities, no table breaks, no code spans, links, autolinks or math,
+ * no @mentions and no issue references (a PR comment would notify people and add cross-references to other issues).
+ * Checked against GitHub's Markdown API (26-27 Nov): GitHub decodes entities and backslash escapes before it looks
+ * for mentions, references and math, and "\|" still splits a table row. So "@", "#" and "$" become full-width
+ * characters, "|" an entity, and "GH-1" gets a non-breaking hyphen.
  */
-const MD_CHAR: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "@": "＠" };
+const MD_CHAR: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "|": "&#124;", "@": "＠", "#": "＃", $: "＄" };
 const md = (s: string) =>
   clean(s)
-    .replace(/[\\`*_[\]|<>#~@&]/g, (c) => MD_CHAR[c] ?? `\\${c}`)
+    .replace(/[\\`*_[\]|<>#~@&$]/g, (c) => MD_CHAR[c] ?? `\\${c}`)
     .replace(/:\/\//g, "&#58;//")
-    .replace(/www\./gi, (w) => `${w.slice(0, 3)}&#46;`);
+    .replace(/www\./gi, (w) => `${w.slice(0, 3)}&#46;`)
+    .replace(/\b(gh)-(?=\d)/gi, "$1&#8209;");
 
 const MD_LIMIT = 50;
 
@@ -63,7 +66,8 @@ export function renderMarkdown(report: Report): string {
   const out = [
     `## ${icon} Frisk: ${report.verdict} · ${report.score}/100`,
     "",
-    `${md(report.target)} · ${report.scannedFiles} files scanned, ${report.skippedFiles} skipped · ${(report.durationMs / 1000).toFixed(1)} s`,
+    // A fixed word first, so a target like "- x" or "1. x" cannot start a list.
+    `Scanned ${md(report.target)} · ${report.scannedFiles} files scanned, ${report.skippedFiles} skipped · ${(report.durationMs / 1000).toFixed(1)} s`,
     "",
   ];
   if (doNotInstall(report.findings)) out.push("> **Do not install:** this repo runs attack code on install.", "");

@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -124,6 +125,26 @@ describe("M3-SECRET-*", () => {
     // R-63: prose or a sentence placeholder after the header is not key material either.
     expect(run(secrets, "Paste your `-----BEGIN PRIVATE KEY-----` block into the settings page and keep the file somewhere safe, never in git.\n", "README.md")).toEqual([]);
     expect(run(secrets, "-----BEGIN RSA PRIVATE KEY-----\n<replace this placeholder with your actual RSA private key from your cloud provider>\n-----END RSA PRIVATE KEY-----\n", "docs/setup.md")).toEqual([]);
+    // R-71: a long path or URL later in the docs is not a key body.
+    for (const docs of [
+      "Paste your `-----BEGIN PRIVATE KEY-----` key into `packages/security/src/handlers/certificates/verifyTlsHandshakeKey.ts`.\n",
+      "Look for `-----BEGIN RSA PRIVATE KEY-----` in\ncom/amazonaws/services/secretsmanager/model/GetSecretValueRequestWithLongName\n",
+      "See `-----BEGIN PRIVATE KEY-----` docs at https://docs.example.com/Security/Authentication/TlsClientCertificateSetupGuide\n",
+    ]) expect(run(secrets, docs, "README.md")).toEqual([]);
+  });
+  it("R-72: finds real keys wrapped at any width, escaped, or split across string concatenation", () => {
+    const pem = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    const [head, ...rest] = pem.trim().split("\n");
+    const tail = rest.pop()!;
+    const body = rest.join("");
+    const wrap = (n: number) => body.match(new RegExp(`.{1,${n}}`, "g"))!;
+    const layouts = [
+      [head, ...wrap(32), tail].join("\n"),
+      [head, ...wrap(36), tail].join("\r\n"),
+      JSON.stringify({ key: [head, ...wrap(64), tail].join("\n") }),
+      `const k =\n  "${head}\\n" +\n${wrap(32).map((l) => `  "${l}\\n" +`).join("\n")}\n  "${tail}";\n`,
+    ];
+    for (const text of layouts) expect(run(secrets, text, "deploy/key.js").map((f) => f.ruleId)).toEqual(["M3-SECRET-PRIVATE-KEY"]);
   });
   it("ignores documentation examples, low-entropy dummies and lockfiles", () => {
     const text = `AKIAIOSFODNN7EXAMPLE\nsk-proj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n${token("gh", "p_", "a".repeat(36))}\n`;

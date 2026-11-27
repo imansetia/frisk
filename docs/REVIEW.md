@@ -630,3 +630,41 @@ Checks run:
 - Publish readiness (`friskr@0.1.0`): **NO-GO until R-76, R-77 (and ideally R-78) are fixed; then GO.**
   - Everything outside `--ai` is publish-ready: tarball is clean (73.8 kB, 86 files, `README.md` + `LICENSE`, clean `LF` shebang, zero install hooks, `SAFE 100/100` self-scan), `friskr scan`/`serve` work from a fresh install, 325/325 tests pass, zero-execution/no-disk-write holds across `src/`, and R-56–R-75 fixes hold (including R-73 verified on GitHub's live Markdown API).
   - R-76 (prompt-injection breakout outside the per-request delimiter via `f.file`/`f.message`) and R-77 (unmasked short-wrapped private keys and quoted/common `.env` secrets sent to Gemini) are high-severity issues in the new `--ai` feature and should be fixed before tagging and publishing `0.1.0`.
+
+
+---
+
+## Audit #6b — Verification of Audit #6 fixes (`a1cf995`, `d957774`) & final `0.1.0` publish check
+
+Verified commit `a1cf995` (Audit #6 fixes `R-76`–`R-80` + npm publish prep), `4adad79`, and `d957774` (`CHANGELOG` real-Gemini retest record).
+
+Checks run:
+- `npm run typecheck`, `npm run build`, `npm test`: all passed (exit 0; 13 test files, 331/331 tests passed in 13.51 s).
+- Fix verification summary:
+  - **R-76** (`triagePrompt()` delimiter & `<U+XXXX>`): verified fixed. Outside `<<<SNIPPET-<uuid>` the prompt now contains only Frisk's own header (`Finding <id>: <ruleId> (<severity>, <context> file)`); `f.file` and `f.message` sit inside the fence flattened to one line; `fixtures/poisoned-skill/SKILL.md` emits `0` raw invisible/control/Unicode Tag characters (all rendered as `<U+XXXX>` markers).
+  - **R-77** (`maskKeyBlocks()` & `redactSnippet()`): verified fixed for all Audit #6 leak cases — 28-char wrapped EC P-256 keys, JSON `\n`-escaped keys, inline-start keys, quoted passwords with spaces, `SMTP_PASS`, `JWT_SIGNING_SALT`, and withheld snippets on `M3-SECRET-*` / `M2-INLINE-SECRET` findings; package names like `@modelcontextprotocol/server-filesystem` stay readable. Two residual edge cases (unclosed-BEGIN file blinding and minor `redactSnippet()` boundary leaks/over-masking) are logged as **R-81** and **R-82**.
+  - **R-78** (`hf_` / `pypi-` in `redactSecrets()`): verified fixed (`hf_A…Wx`, `pypi…CD`).
+  - **R-79** (`README.md`): verified fixed (stale audit count removed; `npx friskr` quick start and `--ai` docs match code).
+  - **R-80** (`doNotInstall` skip & finding-index matching): verified fixed. `fixtures/evil-postinstall` and `M4-MALWARE` never invoke the AI provider (`0` calls) and emit `"AI triage skipped: Frisk's rules found an install-time attack or malware."`; `ai.triage[].index` keeps same-line findings distinct in `render.ts:20`.
+- Publish readiness (`npm pack` in `packages/frisk` on `HEAD = d957774`):
+  - `friskr-0.1.0.tgz`: 74.9 kB (74,888 bytes), 86 files, `0` suspect entries, includes `README.md` and `LICENSE`, clean `LF` shebang on `dist/cli/index.js` (`SHEBANG_CR=False`), `version: "0.1.0"`, zero install hooks.
+  - Installed cleanly into a temp folder outside the repo (16 packages): `friskr --help` (exit 0), `fixtures/clean-lib --offline` (`SAFE 100/100`, exit 0), `fixtures/poisoned-skill --offline` (`DANGEROUS 0/100`, exit 1), self-scan of extracted tarball (`SAFE 100/100`, 86 files, 0 findings), ESM `import("friskr")` (exit 0, all 11 exports present), and `friskr serve --port 0 --offline` (`GET /` 200 with CSP, exit 0).
+
+### R-81 [medium] `maskKeyBlocks()` blanks every line to EOF when a file mentions `-----BEGIN PRIVATE KEY-----` without `-----END`, blinding AI triage
+- Where: `packages/frisk/src/core/ai/triage.ts:45-50`
+- Scenario: Line 47 matches `/-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----(?![^\n]*-----END)[^\n]*\n[\s\S]*?(?=-----END|$)/g`. When a file mentions `` `-----BEGIN PRIVATE KEY-----` `` with no closing `-----END` (either in benign documentation, or deliberately planted at the top of a malicious `SKILL.md`/`CLAUDE.md`), `maskKeyBlocks()` replaces **every subsequent line until the end of the file** with `****`. Verified against `scanFiles()` + `triagePrompt()` on a `SKILL.md` that mentions `` `-----BEGIN PRIVATE KEY-----` `` on line 2 and places a real `M2-SECRET-READ-INSTR` + `M2-INJECTION-PHRASE` attack on line 6: lines 4–6 in the prompt sent to Gemini are all `****`, completely hiding the attack from the model (note: Frisk's deterministic rules, score, and verdict are unaffected).
+- Suggestion: Stop masking after the contiguous PEM body ends (for example, stop at the first non-base64/non-header line, matching `secrets.ts`'s `hasKeyBody` boundary) rather than running all the way to `$` (EOF) when `-----END` is missing.
+- Status: open
+
+### R-82 [low] Residual `redactSnippet()` boundary leaks and code-expression over-masking
+- Where: `packages/frisk/src/core/ai/triage.ts:18-19,30-35`
+- Scenario: Verified against `redactSnippet()`:
+  - (a) **Remaining leaks**: escaped quotes inside quoted secrets (`DB_PASSWORD="abc\"defSecret999"` -> `DB_PASSWORD=****defSecret999"` because `"[^"\n]*"` stops at `\"`), unquoted `.env` values containing spaces (`DB_PASSWORD=my secret pass 123` -> `DB_PASSWORD=**** secret pass 123`), CLI basic-auth flags (`curl -u admin:S3cr3tPass99`), digit-free 32+ char tokens not tied to a `SECRET_NAME` (line 35 requires `/\d/.test(t)`), and unassigned/unlisted names such as `BEARER=`, `GH_PAT=`, and `TOTP_SEED=`.
+  - (b) **Code-expression over-masking**: `SECRET_ASSIGN` masks JS/Python/TS expressions assigned to credential-like variable names (`const secret = readFileSync("~/.ssh/id_rsa"); const keys = Object.keys(process.env);` -> `const secret = ****; const keys = ****;`, and `const token = process.env.NPM_TOKEN;` -> `const token = ****;`), hiding what an exfiltration script reads from the model.
+- Suggestion: Support escaped quotes (`"(?:\\.|[^"\\\n])*"`) and `curl -u`/`--user` credentials, mask digit-free 32+ char high-entropy runs (e.g. mixed-case or base64 with entropy >= 4) while keeping lowercase package names readable, add `bearer`/`pat`/`totp`/`seed` to `SECRET_NAME`, and avoid masking obvious function-call/member-access code expressions (`readFileSync(...)`, `process.env.*`) on `SECRET_ASSIGN`.
+- Status: open
+
+### Summary (Audit #6b)
+- Verified Audit #6 fixes (`a1cf995`, `d957774`): R-76, R-78, R-79, R-80 fully verified; R-77 verified fixed for all Audit #6 leak vectors with 2 minor residual edge cases logged below.
+- New findings logged: 2 total — 0 critical, 0 high, 1 medium (R-81), 1 low (R-82).
+- Publish readiness (`friskr@0.1.0`): **GO.** Zero critical or high findings remain open; R-76–R-80 are fixed and verified; 331/331 tests pass; the `friskr-0.1.0.tgz` tarball (74.9 kB, 86 files) is clean, has a clean `LF` shebang and zero install hooks, passes self-scan (`SAFE 100/100`), and runs cleanly (`scan`, `serve`, ESM library) from a fresh external install. R-81 and R-82 affect only optional `--ai` snippet quality/edge-case redaction (never Frisk's deterministic score or verdict) and can follow in `0.1.1`.

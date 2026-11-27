@@ -458,3 +458,67 @@ Checks run:
 
 ### Summary (Audit #5)
 - Findings logged: 12 total — 0 critical, 5 high (R-56–R-60), 5 medium (R-61–R-65), 2 low (R-66, R-67).
+
+
+---
+
+## Audit #5b — Verification of Audit #5 fixes (`d04e22a`)
+
+Verified commit `d04e22a` (plus status record `5898991`) against Audit #5 findings `R-56`–`R-67`.
+
+Checks run:
+- `npm run typecheck`, `npm run build`, `npm test`: all passed (exit 0; 12 test files, 313/313 tests passed in 11.62 s; `package.json` and `package-lock.json` unchanged since Audit #5).
+- Fix verification summary:
+  - **R-56** (`action.yml` flags & exit codes): `--` before `$TARGET` holds (`--help`, newline targets, and `""` all exit `2`), `set -e` is restored, and `GITHUB_OUTPUT` only writes internal `verdict`/`score` values (no repo-text injection). Two edge cases remain (logged as **R-69**, **R-70**).
+  - **R-57** (`action.yml` in-memory report + `--json` diff stripping): verified fixed (`scan --json --offline -- fixtures/bad-mcp-config` omits `patches[].diff`; `action.yml` keeps report in memory and removes `$err` via `trap`).
+  - **R-58** (`serve.ts` malformed URL handling): verified fixed (`GET //[` returns `400` and subsequent `GET /` returns `200`).
+  - **R-59** (`serve.ts` `X-Frisk-UI: 1` + `?target=` form-only): verified fixed. Missing/wrong `X-Frisk-UI`, cross-origin `OPTIONS` preflight, DNS rebinding (`Host: evil.example:<port>`), and cross-site `Origin` / `Sec-Fetch-Site: cross-site` (even with `X-Frisk-UI: 1`) all return `403`. `app.js:194-198` only fills the form from `?target=` without calling `runScan()`.
+  - **R-60** (`doNotInstall()` + `M4-MALWARE`): confirmed **not a bug** — `packages/frisk/src/core/deps/osv.ts:127` emits `M4-MALWARE` with `module: "install"`, so both `doNotInstall()` and `app.js:71` already apply.
+  - **R-61** (`renderMarkdown()` + `clean()`): mentions (`@octocat`, `&#64;`, `&#x40;`, `&commat;`, `@github/security`), bare autolinks (`https://`, `http://`, `www.`, `ftp://`, `mailto:`), HTML tags, table pipes, and `U+00AD` soft hyphens are verified fixed against GitHub's live Markdown API (`mode: "gfm"`). Remaining GFM reference/math/list injections are logged as **R-68**.
+  - **R-62** (UI `visible()` + CSS `.patch pre > span`): verified fixed (`app.js:34,143`, `style.css:119`).
+  - **R-63** (`secrets.ts` `hasKeyBody()`): verified fixes prose and sentence-placeholder FPs and catches 50/50 generated Ed25519 keys plus standard 64-char, `\n`-escaped, and `\r\n`-escaped EC P-256 keys. Remaining doc-path FP and short-wrap bypass are logged as **R-71** and **R-72**.
+  - **R-64** (`eval/run.mjs` `isReviewed`, error row, exit 1): verified fixed.
+  - **R-65** (`action.yml` Node 22+ check, indented error block, README): partial fix holds as documented (deferring pre-bundled action until npm publish per `SPEC.md` §16 is reasonable).
+  - **R-66** (`serve --port ""` / whitespace): verified fixed (both exit `2`).
+  - **R-67** (`README.md` options & online lookup scope): verified fixed.
+
+### R-68 [medium] `renderMarkdown()` still allows GitHub GFM issue/PR/commit autolinks, cross-references, LaTeX math, and target list formatting
+- Where: `packages/frisk/src/cli/render.ts:50-56,61`
+- Scenario: Tested `renderMarkdown()` output against GitHub's live Markdown API (`POST https://api.github.com/markdown`, `mode: "gfm"`, `context: "sindresorhus/slugify"` and `"imansetia/frisk"`):
+  - (a) Because `md()` escapes `#` as `\#`, Markdown unescapes `\#1` back to literal `#1` before GitHub's GFM reference filter runs. Repo text containing `GH-1`, `gh-2`, `#1`, `sindresorhus/slugify#1`, `Fixes GH-1`, `&#0000064;` (escaped to `&amp;\#0000064;`, whose `#0000064` links to issue `#64`), or bare commit SHAs (`d04e22a` / 40-char SHA) renders as live `<a class="issue-link">` / `<a class="commit-link">` links. When `--markdown` output is posted in a PR comment, repo-controlled strings like `Fixes #1` create real cross-reference timeline events on unrelated issues/PRs.
+  - (b) `$` is not escaped, so `$E=mc^2$` and `$$x^2$$` render as live `<math>` elements inside the table; and a `target` starting with `- ` (e.g. `- injected list item`) turns line 61 into a `<ul dir="auto">` list item.
+- Suggestion: Replace `#` with full-width `＃` (matching `@` -> `＠`) or wrap repo-controlled paths/targets in inline `<code>` spans (which disables GitHub's GFM reference and math filters), break `GH-\d+` / hex SHA patterns outside code spans, escape `$` as `\$`, and guard leading list markers on line 61.
+- Status: open
+
+### R-69 [medium] `action.yml` uses GNU-only `mktemp -p`, breaking the GitHub Action on `macos-latest` runners
+- Where: `action.yml:54`
+- Scenario: `err="$(mktemp -p "$RUNNER_TEMP")"` uses GNU coreutils' `-p` option. On macOS runners (`runs-on: macos-latest`), BSD `mktemp` rejects `-p` (`mktemp: illegal option -- p`, exit `1`), aborting the Scan step before Frisk runs.
+- Suggestion: Use the portable template syntax `err="$(mktemp "${RUNNER_TEMP:-/tmp}/frisk.XXXXXX")"`, which works on GNU/Linux, macOS BSD, and Windows Git Bash runners.
+- Status: open
+
+### R-70 [low] `action.yml` drops stderr and fails with `SyntaxError` when `node "$FRISK"` crashes with exit code `1`
+- Where: `action.yml:59-74`
+- Scenario: Node.js exits with code `1` on uncaught startup/module errors (for example `ERR_MODULE_NOT_FOUND` if the build artifact is missing). Because line 61 only enters the error branch when `[ "$code" -ne 0 ] && [ "$code" -ne 1 ]`, a code-`1` crash with an empty `$report` skips printing `$err` to stderr and `$GITHUB_STEP_SUMMARY` (the `trap` then deletes `$err`), and line 73 fails with an unhelpful `SyntaxError: Unexpected end of JSON input`.
+- Suggestion: Treat an empty report as an error as well: `if ([ "$code" -ne 0 ] && [ "$code" -ne 1 ]) || [ -z "$report" ]; then`.
+- Status: open
+
+### R-71 [medium] `secrets.ts` `hasKeyBody()` false-positives on docs mentioning a PEM `BEGIN` header without `END` when a 40+ char path, URL, or hash appears within 4 KB
+- Where: `packages/frisk/src/core/rules/secrets.ts:46-50`
+- Scenario: When `-----END` is absent, `hasKeyBody()` searches the next 4,096 characters for any 40+ char `[A-Za-z0-9+/=]` run with entropy >= 4. Because `/` is in the base64 character set, normal slash-separated file paths, URL paths, Java package paths, or SRI hashes anywhere in the next 4 KB trigger `M3-SECRET-PRIVATE-KEY` (`high` -> `CAUTION`). Verified against `secrets.detect()` on `README.md` with:
+  - ``Paste your `-----BEGIN PRIVATE KEY-----` key into `packages/security/src/handlers/certificates/verifyTlsHandshakeKey.ts`.`` -> flagged `high`.
+  - ``Look for `-----BEGIN RSA PRIVATE KEY-----` in `com/amazonaws/services/secretsmanager/model/GetSecretValueRequest`.`` -> flagged `high`.
+  - ``See `-----BEGIN PRIVATE KEY-----` docs at https://docs.example.com/Security/Authentication/TlsClientCertificateSetupGuide`` -> flagged `high`.
+- Suggestion: Only inspect the text immediately after the `BEGIN` marker (skipping optional PEM headers such as `Proc-Type:`/`DEK-Info:`, quotes, and line breaks) and require the next non-whitespace token to be base64 key material, instead of scanning 4 KB forward into unrelated prose or paths.
+- Status: open
+
+### R-72 [medium] `secrets.ts` `hasKeyBody()` misses real PEM private keys wrapped under 40 chars/line or split into short string chunks
+- Where: `packages/frisk/src/core/rules/secrets.ts:46-50`
+- Scenario: `hasKeyBody()` only removes literal `\n` (`\\n`), not actual newlines (`\n`/`\r\n`) or string concatenation, and requires a single unbroken run of >= 40 base64 characters. Verified with a real EC P-256 PKCS#8 PEM key generated via `node:crypto`:
+  - Wrapped at 32 or 36 chars per line (valid PEM per RFC 7468) -> not detected.
+  - Split across JS string concatenation in 32-char chunks (`"..." + "..."`) -> not detected.
+- Suggestion: When a matching `-----END` is present (or across consecutive base64-only lines immediately after `BEGIN`), join those base64 lines by stripping line breaks before checking total length (>= 64) and Shannon entropy (>= 4), so short-wrapped real keys are detected while prose with spaces still fails.
+- Status: open
+
+### Summary (Audit #5b)
+- Verified Audit #5 fixes (`d04e22a`): R-57, R-58, R-59, R-62, R-64, R-66, R-67 fully verified; R-60 confirmed not a bug; R-65 partial fix confirmed acceptable as documented; R-56, R-61, R-63 have residual edge cases logged below.
+- New findings logged: 5 total — 0 critical, 0 high, 4 medium (R-68, R-69, R-71, R-72), 1 low (R-70).

@@ -338,3 +338,5 @@ Status setiap temuan (R-76 s.d. R-80) ada di `docs/REVIEW.md`. Kelimanya diperba
 - **README (R-79):** angka temuan audit yang cepat basi dihapus.
 - **Label AI (R-80):** label dicocokkan lewat indeks temuan. Repo yang sudah berstatus "Do not install" tidak dikirim ke AI.
 - **Tes:** 331 kasus.
+- **Uji ulang ke Gemini sungguhan (28 Nov, dijalankan pemilik proyek) dengan prompt baru:** `poisoned-skill` 6/6 `real` dalam 2,0 dtk.
+  Temuan Unicode Tag dan bidi tetap dikenali lewat penanda `<U+XXXX>`. Ringkasan AI akurat.

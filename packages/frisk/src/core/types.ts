@@ -85,5 +85,6 @@ export interface Report {
 export interface AiReport {
   model: string;
   summary: string;
-  triage: { ruleId: string; file: string; line: number; label: "real" | "likely_fp"; reason: string }[];
+  /** `index` is the position in Report.findings, so two findings on the same line never share a label. */
+  triage: { index: number; ruleId: string; file: string; line: number; label: "real" | "likely_fp"; reason: string }[];
 }

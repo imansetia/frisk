@@ -1,9 +1,29 @@
 {
   "name": "friskr",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Frisk the repo before you install it: zero-execution security audit for GitHub repos and AI agent configs.",
-  "type": "module",
+  "keywords": [
+    "security",
+    "supply-chain",
+    "scanner",
+    "mcp",
+    "ai-agents",
+    "github-actions",
+    "prompt-injection",
+    "npm",
+    "cli"
+  ],
+  "homepage": "https://github.com/imansetia/frisk#readme",
+  "bugs": {
+    "url": "https://github.com/imansetia/frisk/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/imansetia/frisk.git",
+    "directory": "packages/frisk"
+  },
   "license": "MIT",
+  "type": "module",
   "engines": {
     "node": ">=22"
   },
@@ -17,7 +37,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p . && node -e \"require('node:fs').cpSync('src/cli/ui', 'dist/cli/ui', { recursive: true })\""
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p . && node -e \"require('node:fs').cpSync('src/cli/ui', 'dist/cli/ui', { recursive: true })\"",
+    "prepack": "npm run build && node -e \"for (const f of ['README.md', 'LICENSE']) require('node:fs').copyFileSync('../../' + f, f)\""
   },
   "dependencies": {
     "diff": "^9.0.0",

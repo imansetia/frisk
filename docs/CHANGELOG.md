@@ -307,3 +307,34 @@ Status setiap temuan (R-73 s.d. R-75) ada di `docs/REVIEW.md`. Ketiganya diperba
   - Seluruh scan selesai dalam 1,9 dtk.
   - `gemini-flash-latest` tidak menjawab prompt satu baris dalam 90 dtk, karena itu default-nya `gemini-flash-lite-latest` (`gemini-3.5-flash-lite`).
 - UI lokal dan GitHub Action belum punya opsi AI.
+
+## Irisan 6, bagian 2 — siap publish npm (28 Nov 2026)
+
+- **`friskr@0.1.0`:**
+  - Metadata `repository`, `homepage`, `bugs`, dan `keywords`.
+  - Build selalu membersihkan `dist/` dulu.
+  - `prepack` membangun ulang, lalu menyalin README dan LICENSE dari root.
+- **`LICENSE` (MIT)** ditambahkan di root.
+- **README:** `npx friskr` menjadi cara utama, cara dari source jadi alternatif.
+- **Uji tarball (`npm pack`, 73,8 kB, 86 file):**
+  - Dipasang di folder kosong; `friskr --help` dan scan fixture berjalan, exit code benar, dan export library tersedia.
+  - Frisk memindai paketnya sendiri: SAFE 100/100, tanpa temuan.
+- **Publish dilakukan pemilik proyek** (`npm login`, lalu `npm publish`). Setelah itu, GitHub Action bisa memakai paket npm dan tidak perlu build dari source (sisa R-65).
+
+## Perbaikan audit #6 (28 Nov 2026)
+
+Status setiap temuan (R-76 s.d. R-80) ada di `docs/REVIEW.md`. Kelimanya diperbaiki.
+- **Prompt AI (R-76):**
+  - Di luar delimiter hanya ada teks milik Frisk sendiri (rule, severity, konteks).
+  - Nama file dan pesan temuan masuk ke dalam delimiter dan dijadikan satu baris.
+  - Karakter tersembunyi, termasuk Unicode Tag, dikirim sebagai `<U+XXXX>`.
+- **Penyamaran sebelum dikirim ke Gemini (R-77):**
+  - Blok private key ditutup per baris di seluruh file.
+  - Nilai bertanda kutip yang mengandung spasi ikut disamarkan.
+  - Daftar nama secret diperluas: `pass`, `salt`, `cookie`, `session`, `dsn`, dan lain-lain.
+  - Snippet untuk temuan secret tidak dikirim sama sekali.
+  - Deret panjang hanya disamarkan bila mengandung angka, supaya nama paket tetap terbaca.
+- **Token (R-78):** `hf_` dan `pypi-` kini disamarkan di semua output.
+- **README (R-79):** angka temuan audit yang cepat basi dihapus.
+- **Label AI (R-80):** label dicocokkan lewat indeks temuan. Repo yang sudah berstatus "Do not install" tidak dikirim ke AI.
+- **Tes:** 331 kasus.

@@ -16,7 +16,8 @@ export const clean = (s: string) =>
   s.replace(/[\u0000-\u001f\u007f-\u009f\u00AD\u061C\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2069\uFEFF\u{E0000}-\u{E01EF}]/gu, "\uFFFD");
 
 /** The AI label for one finding, if the triage gave one. AI text is untrusted too: it is cleaned like repo text. */
-const aiFor = (report: Report, f: Finding) => report.ai?.triage.find((t) => t.ruleId === f.ruleId && t.file === f.file && t.line === f.line);
+// By position, not (rule, file, line): two findings on one line keep their own labels.
+const aiFor = (report: Report, f: Finding) => report.ai?.triage.find((t) => t.index === report.findings.indexOf(f));
 const AI_LABEL = { real: "real", likely_fp: "likely false positive" };
 
 export function render(report: Report): string {

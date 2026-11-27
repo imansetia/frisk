@@ -1,3 +1,6 @@
 node_modules/
 dist/
 *.tsbuildinfo
+# copied from the repo root by `npm pack`
+packages/frisk/README.md
+packages/frisk/LICENSE

@@ -31,15 +31,15 @@ disk, and CI workflows that hand secrets to any pull request. Frisk checks all o
 
 ## Quick start
 
-From source (Node 22+):
+Node 22 or newer:
 
 ```sh
-git clone https://github.com/imansetia/frisk && cd frisk
-npm install && npm run build
-node packages/frisk/dist/cli/index.js scan https://github.com/owner/repo
+npx friskr scan https://github.com/owner/repo
+npx friskr scan .                 # a local folder
 ```
 
-Once published to npm this becomes `npx friskr scan <github-url | folder>`.
+From source: `git clone https://github.com/imansetia/frisk && cd frisk && npm install && npm run build`, then
+`node packages/frisk/dist/cli/index.js scan <github-url | folder>`.
 
 | Option | |
 |---|---|
@@ -55,7 +55,7 @@ Exit codes: `0` ok, `1` DANGEROUS or below the threshold, `2` error.
 ### Web UI on your machine
 
 ```sh
-node packages/frisk/dist/cli/index.js serve        # later: npx friskr serve
+npx friskr serve
 # options: --port <n> (default 4873), --offline (no OSV check, no version lookups)
 ```
 
@@ -141,8 +141,8 @@ repos are in [eval/RESULTS.md](eval/RESULTS.md) (`npm run eval`).
 Frisk was built for [GenHacks](https://genhacks-open.devpost.com/) in slices, each followed by an independent audit:
 
 - **Claude Code (Claude Opus)** wrote the code, tests and fixtures.
-- **Antigravity (Gemini)** audited every slice without editing code: 55 findings so far, each fixed or answered with
-  a reason. See [docs/SECURITY-AUDITS.md](docs/SECURITY-AUDITS.md) and [docs/REVIEW.md](docs/REVIEW.md).
+- **Antigravity (Gemini)** audited every slice without editing code. Every finding was fixed or answered
+  with a reason. See [docs/SECURITY-AUDITS.md](docs/SECURITY-AUDITS.md) and [docs/REVIEW.md](docs/REVIEW.md).
 - The project owner set the scope and made every scoring and policy decision ([SPEC.md](SPEC.md) §17).
 
 Frisk does not need any AI at runtime. `--ai` is an optional second opinion: the model reads repo snippets as

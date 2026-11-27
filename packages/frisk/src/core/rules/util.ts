@@ -87,9 +87,9 @@ export function snippet(line: string, index = 0, width = 160): string {
 /** Masks a secret for display: first 4 characters, an ellipsis, last 2. */
 export const mask = (secret: string) => (secret.length <= 8 ? "****" : `${secret.slice(0, 4)}…${secret.slice(-2)}`);
 
-/** Well-known credential formats: GitHub, OpenAI/Anthropic, Stripe, Slack, AWS, Google, GitLab, npm. */
+/** Well-known credential formats: GitHub, OpenAI/Anthropic, Stripe, Slack, AWS, Google, GitLab, npm, Hugging Face, PyPI. */
 export const SECRET_TOKEN =
-  /\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}|[sr]k_live_\w{16,}|xox[abposr]-[\w-]{10,}|A[KS]IA[0-9A-Z]{16}|AIza[\w-]{30,}|glpat-[\w-]{20,}|npm_\w{30,})/g;
+  /\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}|[sr]k_live_\w{16,}|xox[abposr]-[\w-]{10,}|A[KS]IA[0-9A-Z]{16}|AIza[\w-]{30,}|glpat-[\w-]{20,}|npm_\w{30,}|hf_[A-Za-z0-9]{34,}|pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,})/g;
 
 /**
  * Masks credentials anywhere in evidence: URL user:password, secret-looking query parameters,

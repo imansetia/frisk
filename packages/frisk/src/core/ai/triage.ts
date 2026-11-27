@@ -15,8 +15,14 @@ const MAX_LINE = 300;
 const TIMEOUT_MS = 45_000;
 
 // Names whose value is a credential; matched anywhere in an identifier (DB_PASSWORD, smtpPass, JWT_SIGNING_SALT).
-const SECRET_NAME = "key|token|secret|pass|pwd|credential|auth|salt|cookie|session|private|cert|signing|hmac|webhook|dsn";
-const SECRET_ASSIGN = new RegExp(`([\\w.-]*(?:${SECRET_NAME})[\\w.-]*["'\`]?\\s*[:=](?![=>])\\s*)("[^"\\n]*"|'[^'\\n]*'|\`[^\`\\n]*\`|[^\\s,;]+)`, "gi");
+const SECRET_NAME = "key|token|secret|pass|pwd|credential|auth|salt|cookie|session|private|cert|signing|hmac|webhook|dsn|bearer|totp|seed";
+// Quoted values whole (escaped quotes and spaces included), otherwise up to the next space.
+const SECRET_ASSIGN = new RegExp(
+  `([\\w.-]*(?:${SECRET_NAME})[\\w.-]*["'\`]?\\s*[:=](?![=>])\\s*)("(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*'|\`[^\`\\n]*\`|[^\\s,;]+)`,
+  "gi",
+);
+// A whole .env line for a credential-like name: unquoted values may contain spaces.
+const ENV_SECRET = new RegExp(`^(\\s*(?:export\\s+)?[A-Za-z_]\\w*(?:${SECRET_NAME})\\w*\\s*=\\s*)\\S.*$`, "i");
 // Control, bidi and invisible characters (Unicode Tags included): shown to the model as <U+XXXX>, never sent raw.
 const HIDDEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u061C\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2069\uFEFF]|[\u{E0000}-\u{E01EF}]/gu;
 const visible = (s: string) => s.replace(HIDDEN, (c) => `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`);
@@ -30,7 +36,9 @@ const SECRET_RULE = /^(M3-SECRET-|M2-INLINE-SECRET$)/;
 export const redactSnippet = (s: string) =>
   visible(
     redactSecrets(s)
+      .replace(ENV_SECRET, "$1****")
       .replace(SECRET_ASSIGN, "$1****")
+      .replace(/((?:^|\s)(?:-u|--user)\s+)\S+/g, "$1****") // curl -u user:password
       // Tokens, hashes and key lines carry digits; long package names and paths (a-z, / and -) stay readable.
       .replace(/[A-Za-z0-9+/=_-]{32,}/g, (t) => (/\d/.test(t) ? "****" : t)),
   );
@@ -38,16 +46,38 @@ export const redactSnippet = (s: string) =>
 /** One line of repo text (a file name, a message that quotes a server name): no line breaks, nothing hidden. */
 const oneLine = (s: string) => redactSnippet(s).replace(/[\r\n]+/g, " ");
 
+const KEY_BEGIN = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
+const PEM_HEADER = /^(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset|MessageID):/i;
+/** A line that can be part of a key body: base64, possibly quoted, `\n`-escaped or joined with `+`/`.`, or blank. */
+const keyLine = (line: string) => {
+  const core = line
+    .trim()
+    .replace(/^(?:#|\/\/|\*)\s*/, "")
+    .replace(/^[+.,([]?\s*[bru]?["'`]?/i, "")
+    .replace(/(?:\\[nr])*["'`]?\s*[+.,)\];]*$/, "");
+  return core === "" || PEM_HEADER.test(core) || /^[A-Za-z0-9+/=]+$/.test(core);
+};
+
 /**
  * Private key blocks become "****", so a key never leaves the machine however it is wrapped: the rest of the BEGIN
- * line (a one-line or `\n`-escaped key) and, when END is not on that line, every following line up to END.
+ * line (a one-line or `\n`-escaped key), then the following lines while they look like key material. Prose stops
+ * the masking, so a BEGIN line without END does not hide the rest of the file (audit #6b).
  */
-const maskKeyBlocks = (text: string) =>
-  text
-    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----(?![^\n]*-----END)[^\n]*\n[\s\S]*?(?=-----END|$)/g, (block) =>
-      block.replace(/(?<=\n)[^\n]+/g, "****"),
-    )
-    .replace(/(-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----)[^\n]+/g, "$1****");
+function maskKeyBlocks(text: string): string {
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const m = KEY_BEGIN.exec(lines[i]);
+    if (!m) continue;
+    const at = m.index + m[0].length;
+    const tail = lines[i].slice(at);
+    if (tail.trim()) lines[i] = lines[i].slice(0, at) + "****";
+    if (tail.includes("-----END")) continue;
+    for (let j = i + 1; j < lines.length && !lines[j].includes("-----END") && keyLine(lines[j]); j++) {
+      if (lines[j].trim()) lines[j] = "****";
+    }
+  }
+  return lines.join("\n");
+}
 
 function snippet(file: SourceFile | undefined, f: Finding, masked: Map<string, string[]>): string {
   if (SECRET_RULE.test(f.ruleId)) return "(snippet withheld: it contains the secret)";

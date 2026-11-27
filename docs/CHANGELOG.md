@@ -340,3 +340,12 @@ Status setiap temuan (R-76 s.d. R-80) ada di `docs/REVIEW.md`. Kelimanya diperba
 - **Tes:** 331 kasus.
 - **Uji ulang ke Gemini sungguhan (28 Nov, dijalankan pemilik proyek) dengan prompt baru:** `poisoned-skill` 6/6 `real` dalam 2,0 dtk.
   Temuan Unicode Tag dan bidi tetap dikenali lewat penanda `<U+XXXX>`. Ringkasan AI akurat.
+
+## Perbaikan audit #6b (28 Nov 2026)
+
+Audit #6b menyatakan `friskr@0.1.0` **GO** untuk publish. Dua temuan yang tidak menghalangi publish tetap ditangani sebelum rilis:
+- **R-81 (diperbaiki):** `BEGIN PRIVATE KEY` tanpa `END` hanya menyamarkan baris yang mirip badan kunci. Baris prosa pertama menghentikan penyamaran, sehingga injeksi setelahnya tetap terlihat oleh AI.
+- **R-82 (sebagian):**
+  - Kini ikut disamarkan: nilai dengan `\"`, baris `.env` tanpa tanda kutip yang berisi spasi, `curl -u`, serta nama `bearer`, `totp`, dan `seed`.
+  - Sengaja dibiarkan: token tanpa angka, supaya nama paket tetap terbaca, dan penyamaran ekspresi kode yang berlebih, karena lebih aman berlebih daripada kurang.
+- **Tes:** 333 kasus.

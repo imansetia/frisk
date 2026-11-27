@@ -48,7 +48,7 @@ export function render(report: Report): string {
  * no @mentions and no issue references (a PR comment would notify people and add cross-references to other issues).
  * Checked against GitHub's Markdown API (26-27 Nov): GitHub decodes entities and backslash escapes before it looks
  * for mentions, references and math, and "\|" still splits a table row. So "@", "#" and "$" become full-width
- * characters, "|" an entity, and "GH-1" gets a non-breaking hyphen.
+ * characters, "|" an entity, "GH-1" gets a non-breaking hyphen and "issues/1" a full-width slash.
  */
 const MD_CHAR: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "|": "&#124;", "@": "＠", "#": "＃", $: "＄" };
 const md = (s: string) =>
@@ -56,7 +56,8 @@ const md = (s: string) =>
     .replace(/[\\`*_[\]|<>#~@&$]/g, (c) => MD_CHAR[c] ?? `\\${c}`)
     .replace(/:\/\//g, "&#58;//")
     .replace(/www\./gi, (w) => `${w.slice(0, 3)}&#46;`)
-    .replace(/\b(gh)-(?=\d)/gi, "$1&#8209;");
+    .replace(/\b(gh)-(?=\d)/gi, "$1&#8209;")
+    .replace(/\b(issues|pull|pulls|discussions)\/(?=\d)/gi, "$1／");
 
 const MD_LIMIT = 50;
 
@@ -78,7 +79,7 @@ export function renderMarkdown(report: Report): string {
     }
     if (report.findings.length > MD_LIMIT) out.push("", `…and ${report.findings.length - MD_LIMIT} more (run \`friskr scan --json\` for all).`);
   } else out.push("No findings.");
-  if (report.notes.length) out.push("", ...report.notes.map((n) => `- ${md(n)}`));
+  if (report.notes.length) out.push("", ...report.notes.map((n) => `- Note: ${md(n)}`));
   if (report.patches.length && !doNotInstall(report.findings)) {
     out.push("", `${report.patches.length} patch(es) available: \`friskr scan . --patch > fixes.diff\`, then \`git apply fixes.diff\`.`);
   }

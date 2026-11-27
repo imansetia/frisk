@@ -131,6 +131,9 @@ describe("M3-SECRET-*", () => {
       "Look for `-----BEGIN RSA PRIVATE KEY-----` in\ncom/amazonaws/services/secretsmanager/model/GetSecretValueRequestWithLongName\n",
       "See `-----BEGIN PRIVATE KEY-----` docs at https://docs.example.com/Security/Authentication/TlsClientCertificateSetupGuide\n",
     ]) expect(run(secrets, docs, "README.md")).toEqual([]);
+    // R-75: a closed code fence or a prose label ends the example, and placeholder bodies are not keys.
+    expect(run(secrets, "```\n-----BEGIN PRIVATE KEY-----\n```\nNote: save your key under:\npackages/v2/Authentication/TlsClientCertificateManager/PrivateKeyLoader\n", "README.md")).toEqual([]);
+    expect(run(secrets, "-----BEGIN PRIVATE KEY-----\nExampleFakePlaceholderKey1234567890AbCdEfGhIjKlMnOpQrStUvWxYz01234\n-----END PRIVATE KEY-----\n", "docs/k.md")).toEqual([]);
   });
   it("R-72: finds real keys wrapped at any width, escaped, or split across string concatenation", () => {
     const pem = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -143,8 +146,21 @@ describe("M3-SECRET-*", () => {
       [head, ...wrap(36), tail].join("\r\n"),
       JSON.stringify({ key: [head, ...wrap(64), tail].join("\n") }),
       `const k =\n  "${head}\\n" +\n${wrap(32).map((l) => `  "${l}\\n" +`).join("\n")}\n  "${tail}";\n`,
+      // R-74: one-line .env value and JS array, Python bytes, PHP "." concatenation, commented-out keys.
+      `PRIVATE_KEY="${head} ${wrap(64).join(" ")} ${tail}"\n`,
+      `const k = [${[head, ...wrap(64), tail].map((l) => `"${l}"`).join(", ")}];\n`,
+      `KEY = (\n    b"${head}\\n"\n${wrap(64).map((l) => `    b"${l}\\n"`).join("\n")}\n    b"${tail}\\n"\n)\n`,
+      `$k = "${head}\\n" .\n${wrap(64).map((l) => `  "${l}\\n" .`).join("\n")}\n  "${tail}";\n`,
+      [head, ...wrap(64), tail].map((l) => `# ${l}`).join("\n"),
+      [head, ...wrap(64), tail].map((l) => `// ${l}`).join("\n"),
     ];
     for (const text of layouts) expect(run(secrets, text, "deploy/key.js").map((f) => f.ruleId)).toEqual(["M3-SECRET-PRIVATE-KEY"]);
+  });
+  it("R-74: a 64-character Ed25519 key ending in '+' keeps its last character", () => {
+    let pem = "";
+    // About 1 in 64 keys ends in "+"; generate until one does.
+    while (!/\+\n-----END/.test(pem)) pem = generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    expect(run(secrets, pem, "deploy/ed25519.pem").map((f) => f.ruleId)).toEqual(["M3-SECRET-PRIVATE-KEY"]);
   });
   it("ignores documentation examples, low-entropy dummies and lockfiles", () => {
     const text = `AKIAIOSFODNN7EXAMPLE\nsk-proj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n${token("gh", "p_", "a".repeat(36))}\n`;

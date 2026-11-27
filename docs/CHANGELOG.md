@@ -268,3 +268,15 @@ Status setiap temuan (R-68 s.d. R-72) ada di `docs/REVIEW.md`. Kelimanya diperba
   - Path dan URL di dokumentasi tidak lagi ditandai.
   - Kunci yang dibungkus 32/36 karakter, CRLF, JSON `\n`, atau dipecah lewat konkatenasi `+` kini terdeteksi.
 - **Tes:** 315 kasus.
+
+## Perbaikan audit #5c (27 Nov 2026)
+
+Status setiap temuan (R-73 s.d. R-75) ada di `docs/REVIEW.md`. Ketiganya diperbaiki.
+- **Markdown (R-73):** garis miring di `issues/1`, `pull/1`, dan `discussions/1` menjadi `／`. Catatan ditulis sebagai `- Note: …`, sehingga tidak bisa
+  menjadi checkbox. Pengujian ke API GitHub tertunda karena kena rate limit.
+- **Private key (R-74):**
+  - Tanda `+` milik base64 di akhir baris tidak lagi terbuang, sehingga kunci Ed25519 yang berakhir `+` kini terdeteksi.
+  - Kini juga dikenali: `.env` satu baris, array JS satu baris, Python `b"…"`, konkatenasi PHP `.`, dan kunci yang dikomentari.
+- **Private key (R-75):** code fence mengakhiri badan kunci, dan yang dilewati hanya header PEM/PGP yang nyata.
+  Badan kunci yang berpola placeholder (`Example`, `Fake`, `Your`, …) tidak ditandai.
+- **Tes:** 317 kasus.

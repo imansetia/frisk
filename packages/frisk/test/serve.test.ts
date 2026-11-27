@@ -110,6 +110,11 @@ describe("renderMarkdown", () => {
     expect(out).not.toMatch(/(?<!&)#1|\$|\|b|\|y|GH-1/i); // "&#124;" is our own pipe entity
     expect(out).toContain("Scanned - injected");
   });
+  it("R-73: no issue links from paths, no task-list checkboxes from notes", () => {
+    const out = renderMarkdown({ ...report("see github.com/o/r/issues/1 and o/r/pull/2 and /discussions/3"), notes: ["[ ] task"] });
+    expect(out).not.toMatch(/(issues|pull|discussions)\/\d/);
+    expect(out).toContain("- Note: \\[ \\] task");
+  });
 });
 
 describe("Frisk's own GitHub Action", () => {

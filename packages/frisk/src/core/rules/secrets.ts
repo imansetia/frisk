@@ -39,22 +39,37 @@ function rustTestBlocks(file: SourceFile): [number, number][] {
 }
 const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|Pipfile\.lock|Cargo\.lock|go\.sum)$/;
 
+const PEM_HEADER = /^(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset|MessageID):/i;
+// Case-sensitive on purpose: a real 1.6 KB RSA body contains "your" or "test" in any case about 1-2% of the time.
+const KEY_PLACEHOLDER = /[Ee]xample|[Pp]laceholder|[Ff]ake|[Dd]ummy|[Ss]ample|[Rr]edacted|[Yy]our|x{6}|X{6}|0{8}|1234567890|[Aa]bcdef/;
+
 /**
- * True when real key material follows the BEGIN marker: the lines right after it, read up to the first line that is
- * not base64, join into 64+ random-looking characters. Lines may be wrapped at any width, `\n`-escaped, quoted or
- * joined with `+`; PEM headers (`Proc-Type: …`) are skipped. Docs show `...`, a sentence or a file path there
- * (upstash/context7, audit #5b); those have spaces or punctuation, stop the body, and leave too little behind.
+ * True when real key material follows the BEGIN marker: the parts right after it, read up to the first one that is
+ * not base64, join into 64+ random-looking characters. Parts are lines (wrapped at any width, `\n`-escaped, quoted,
+ * commented out, or joined with `+` or `.`), or space-separated pieces when the whole key sits on one line.
+ * Docs show `...`, a sentence, a file path or a closed code fence there (upstash/context7, audits #5b/#5c); those
+ * stop the body and leave too little behind.
  */
 function hasKeyBody(text: string, from: number): boolean {
+  let rest = text.slice(from, from + 8192).replace(/\\r|\\n/g, "\n");
+  const end = rest.indexOf("-----END");
+  if (end !== -1) rest = rest.slice(0, end);
+  const parts = end !== -1 && !rest.includes("\n") ? rest.split(/\s+/) : rest.split("\n");
   let body = "";
-  for (const raw of text.slice(from, from + 8192).replace(/\\r|\\n/g, "\n").split("\n")) {
-    const line = raw.trim().replace(/^[\s"'`+,(]+|[\s"'`+,);\\]+$/g, "");
-    if (line === "" || /^[A-Za-z-]+:\s/.test(line)) continue;
-    if (!/^[A-Za-z0-9+/=]+$/.test(line)) break;
-    body += line;
+  for (const raw of parts) {
+    if (/^\s*(?:`{3}|~{3})/.test(raw)) break; // a Markdown code fence closes the example
+    const part = raw
+      .trim()
+      .replace(/^(?:#|\/\/|\*|;)\s*/, "") // comment prefix
+      .replace(/^[+.,([]?\s*[bru]?["'`]/i, "") // concatenation operator and opening quote (Python b"…")
+      .replace(/["'`]\s*[+.,)\];\\]*$/, "") // closing quote and what follows it; a bare base64 "+" stays
+      .trim();
+    if (/^[+.,;)\]]*$/.test(part) || PEM_HEADER.test(part)) continue;
+    if (!/^[A-Za-z0-9+/=]+$/.test(part)) break;
+    body += part;
   }
   // Random base64 has digits and both cases; a long path like com/amazon/services/Model usually lacks a digit.
-  return body.length >= 64 && entropy(body) >= 4 && /\d/.test(body) && /[a-z]/.test(body) && /[A-Z]/.test(body);
+  return body.length >= 64 && entropy(body) >= 4 && /\d/.test(body) && /[a-z]/.test(body) && /[A-Z]/.test(body) && !KEY_PLACEHOLDER.test(body);
 }
 
 /** Shannon entropy in bits per character; real keys are random, docs examples often are not. */

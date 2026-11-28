@@ -359,3 +359,18 @@ Audit #6b menyatakan `friskr@0.1.0` **GO** untuk publish. Dua temuan yang tidak 
   - Disimulasikan lokal: SAFE → 0, DANGEROUS → 1, target `--help` → 2.
 
 **Batasan:** dependensi `friskr` (`diff`, `tar-stream`, `yaml`) di-resolve dari rentang versi `^` saat Action dipasang, karena paket belum membawa `npm-shrinkwrap.json`. Kandidat untuk `0.1.1`: shrinkwrap atau pin versi persis.
+
+## Perbaikan R-83: bypass BOM UTF-8 (29 Nov 2026) · `friskr@0.1.1`
+
+- **Ditemukan oleh Kiro, diverifikasi dan diperbaiki oleh Claude Code:**
+  - `package.json`, `.mcp.json`, atau `.claude/settings.json` yang diawali BOM UTF-8 (3 byte) lolos dengan hasil SAFE 100.
+  - Penyebabnya: semua parser JSON gagal pada U+FEFF, sedangkan npm tetap menjalankan hook-nya.
+  - Bug ini ada di `friskr@0.1.0` yang sudah terbit.
+- **Perbaikan:**
+  - `toSourceFile` membuang BOM UTF-8 di awal file. BOM di tengah file tetap dilaporkan.
+  - Patch mengembalikan BOM di kedua sisi diff, sehingga tetap bisa diterapkan ke file aslinya.
+- **Pertahanan berlapis:** konfigurasi JSON penting di konteks source yang gagal di-parse kini menghasilkan catatan di laporan, tidak lagi dianggap bersih diam-diam.
+- **Versi paket `0.1.1`:**
+  - Belum dipublikasikan; publish dilakukan pemilik proyek setelah audit.
+  - GitHub Action tetap memakai `0.1.0` sampai `0.1.1` terbit.
+- **Tes:** 338 kasus. Keenam fixture tidak berubah verdict-nya.

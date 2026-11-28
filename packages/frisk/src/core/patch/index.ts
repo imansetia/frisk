@@ -52,7 +52,9 @@ export async function buildPatches(files: SourceFile[], findings: Finding[], rul
     const edits = rules.filter((r) => r.fix && ruleIds.has(r.id)).flatMap((r) => r.fix!(file, ctx).map((e) => ({ ...e, ruleId: r.id })));
     const result = apply(file.text, edits);
     if (result.ruleIds.length) {
-      patches.push({ file: file.path, ruleIds: result.ruleIds, diff: createTwoFilesPatch(`a/${file.path}`, `b/${file.path}`, file.text, result.text) });
+      // Both sides get the BOM back, so a hunk that touches line 1 still matches the file on disk.
+      const bom = file.utf8Bom ? "\uFEFF" : "";
+      patches.push({ file: file.path, ruleIds: result.ruleIds, diff: createTwoFilesPatch(`a/${file.path}`, `b/${file.path}`, bom + file.text, bom + result.text) });
     }
   }
   return patches;

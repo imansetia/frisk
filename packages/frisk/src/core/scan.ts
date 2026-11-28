@@ -5,7 +5,8 @@ import { fetchGitHub, parseGitHubUrl } from "./fetch/tarball.js";
 import { buildPatches } from "./patch/index.js";
 import type { ResolveVersion } from "./patch/registry.js";
 import { RULES } from "./rules/index.js";
-import { entryPoints } from "./rules/install/package-json.js";
+import { isClaudeSettings, isMcpConfig, parseJsonc } from "./rules/agent/files.js";
+import { entryPoints, readPackage } from "./rules/install/package-json.js";
 import { score } from "./score.js";
 import { classify, isSensitivePath } from "./vfs.js";
 import type { Finding, Report, Rule, Severity, SourceFile } from "./types.js";
@@ -78,6 +79,20 @@ async function dependencyFindings(files: SourceFile[], osv: OsvClient | null): P
   }
 }
 
+/**
+ * Install manifests and agent configs that do not parse were not checked by their rules. Say so, so a file the
+ * rules could not read is never mistaken for a clean one (R-83). Test and generated files are left out: broken
+ * JSON is common in fixtures.
+ */
+function unparsedNotes(files: SourceFile[]): string[] {
+  const bad = files
+    .filter((f) => f.context === "source")
+    .filter((f) => (/(^|\/)package\.json$/.test(f.path) && !readPackage(f)) || ((isMcpConfig(f) || isClaudeSettings(f)) && !parseJsonc(f)))
+    .map((f) => f.path);
+  if (!bad.length) return [];
+  return [`These JSON configs could not be parsed and were not checked: ${bad.slice(0, 5).join(", ")}${bad.length > 5 ? ` (+${bad.length - 5} more)` : ""}.`];
+}
+
 /** Scans a GitHub URL or a local folder. Never executes anything from the target. */
 export async function scan(target: string, rules: Rule[] = RULES, options: ScanOptions = {}): Promise<Report> {
   const started = performance.now();
@@ -99,7 +114,7 @@ export async function scan(target: string, rules: Rule[] = RULES, options: ScanO
     findings,
     ...score(findings),
     patches: await buildPatches(loaded.files, findings, rules, options.resolveVersions),
-    notes: [...deps.notes, ...triage.notes],
+    notes: [...unparsedNotes(loaded.files), ...deps.notes, ...triage.notes],
     durationMs: Math.round(performance.now() - started),
     ...(triage.ai ? { ai: triage.ai } : {}),
   };

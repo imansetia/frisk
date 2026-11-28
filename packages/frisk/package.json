@@ -1,6 +1,6 @@
 {
   "name": "friskr",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Frisk the repo before you install it: zero-execution security audit for GitHub repos and AI agent configs.",
   "keywords": [
     "security",

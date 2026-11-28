@@ -49,6 +49,9 @@ export function toSourceFile(path: string, data: Buffer): SourceFile | null {
   const bom = data[0] === 0xff && data[1] === 0xfe ? "utf-16le" : data[0] === 0xfe && data[1] === 0xff ? "utf-16be" : null;
   const textual = bom || TEXT.test(path) || data.subarray(0, 2).toString() === "#!";
   if (!textual && data.subarray(0, 8000).includes(0)) return null;
-  const text = bom ? new TextDecoder(bom).decode(data) : data.toString("utf8");
-  return { path, text, lines: text.split(/\r?\n/), context: classify(path) };
+  // A leading UTF-8 BOM is dropped like the UTF-16 ones (TextDecoder drops those): npm and Node ignore it, so JSON
+  // behind a BOM must parse here too, or its hooks and configs would scan as clean (R-83). A BOM later in the file stays.
+  const utf8Bom = !bom && data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf;
+  const text = bom ? new TextDecoder(bom).decode(data) : data.subarray(utf8Bom ? 3 : 0).toString("utf8");
+  return { path, text, lines: text.split(/\r?\n/), context: classify(path), ...(utf8Bom ? { utf8Bom: true as const } : {}) };
 }

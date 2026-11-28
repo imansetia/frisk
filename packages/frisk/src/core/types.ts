@@ -9,6 +9,8 @@ export interface SourceFile {
   text: string;
   lines: string[];
   context: FileContext;
+  /** The file starts with a UTF-8 BOM, which `text` leaves out; patches put it back so they apply to the real file. */
+  utf8Bom?: true;
 }
 
 export interface Finding {

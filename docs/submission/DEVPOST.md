@@ -63,8 +63,28 @@ TypeScript on Node 22, one npm package (`friskr`), three runtime dependencies (`
   as plain text under a strict CSP, and Markdown output was checked against GitHub's renderer so repo text cannot
   create links, mentions, issue references or math.
 
+**My role.** I designed Frisk and led it from start to release. AI tools wrote and audited the code; every decision
+about what Frisk checks, how it scores and how it ships was mine, and each one is dated in the repo
+([SPEC.md §17](https://github.com/imansetia/frisk/blob/main/SPEC.md) and
+[CHANGELOG](https://github.com/imansetia/frisk/blob/main/docs/CHANGELOG.md), "Keputusan pemilik proyek" = project
+owner's decision). Concretely, I:
+- chose the problem and the scope: four threat areas (install-time attacks, AI agents and MCP, GitHub Actions and
+  secrets, dependencies) and the zero-execution rule that nothing from the target ever runs;
+- set the scoring policy: how severe each kind of finding is (for example, a vulnerable dependency is capped at high,
+  unpinned actions and missing permissions are low hygiene findings, dependency and hygiene penalties count once per
+  repo);
+- designed the two-AI workflow: one tool builds, a different one audits each slice without touching code, and I run
+  every audit round and decide which findings to fix and which to answer with a reason;
+- made the judgment calls on real results, for example keeping lodash as DANGEROUS because its lockfile pins a
+  known-malware package, and treating AI triage as notes that can never change a verdict;
+- chose the product shape: a self-hosted tool (CLI, local web UI, GitHub Action, library) instead of a hosted service,
+  so scanned code never passes through anyone else's server;
+- tested and shipped it myself: ran the tests against the real Gemini API (they showed one model alias never answered,
+  so the default changed), set up npm with two-factor authentication and published `friskr@0.1.0`.
+
 **AI tools used (as required by the rules):**
-- **Claude Code (Claude Opus)** wrote the code, tests and fixtures, slice by slice, from a spec I wrote and decisions I made.
+- **Claude Code (Claude Opus)** wrote the code, tests and fixtures, slice by slice, following the scope and decisions
+  above.
 - **Antigravity (Gemini)** audited every slice independently, without editing code: 9 audit rounds, 82 findings, each
   fixed or answered with a reason in `docs/REVIEW.md`.
 - **Gemini API** (`gemini-flash-lite-latest`) powers the optional `--ai` triage at runtime.

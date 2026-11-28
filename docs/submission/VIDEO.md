@@ -1,4 +1,4 @@
-# Demo video — Frisk (target 2:45, limit 3:00)
+# Demo video — Frisk (target 2:52, limit 3:00)
 
 Upload to YouTube or Vimeo with **embedding on**. Record at 1080p, terminal font at least 20 pt, dark theme, one
 window at a time. Narration is in English; read it at a calm pace (about 140 words per minute). The commands are in
@@ -13,7 +13,7 @@ window at a time. Narration is in English; read it at a calm pace (about 140 wor
 | 1:30–1:50 | Browser: `npx friskr serve`, paste a URL, verdict and findings, then the Patches tab with Copy. | Prefer a browser? `friskr serve` opens a local web UI. It only listens on your own machine, and the code you scan never passes through anyone's server. |
 | 1:50–2:10 | GitHub: the workflow YAML with `uses: imansetia/frisk`, then the green Actions run and its job summary table. | In CI, the Frisk GitHub Action fails the job on a dangerous repo and writes this summary. This run is Frisk checking its own code, and correctly failing a malicious fixture. |
 | 2:10–2:30 | Terminal: `npx friskr scan fixtures/poisoned-skill --ai` → "AI: real, …" under each finding and the AI summary. | With `--ai`, Gemini adds a second opinion on each finding. Secrets are masked before anything is sent, repo text is treated as untrusted, and the AI can add notes but never change the verdict. |
-| 2:30–2:45 | Slide: Frisk logo, `npx friskr`, github.com/imansetia/frisk, three numbers. | Zero execution. 333 tests. Nine independent audit rounds. Frisk: frisk the repo before you install it. |
+| 2:30–2:52 | Slide: Frisk logo, `npx friskr`, github.com/imansetia/frisk, three numbers. | I designed Frisk and made every rule and policy call; Claude Code built it and Antigravity audited it, under my review. Zero execution. 333 tests. Nine independent audit rounds. Frisk: frisk the repo before you install it. |
 
 ## Recording notes
 

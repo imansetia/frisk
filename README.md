@@ -85,8 +85,8 @@ jobs:
 ```
 
 The job fails on DANGEROUS (or below `fail-under`), writes a Markdown summary to the job page, and exposes `verdict`
-and `score` as outputs. It runs on your runner; nothing is sent to Frisk's authors. Until Frisk is on npm, the
-action builds itself on each run (`npm ci --ignore-scripts` from registry.npmjs.org, then `tsc`).
+and `score` as outputs. It runs on your runner; nothing is sent to Frisk's authors. The action installs the
+published `friskr` package from registry.npmjs.org (no install scripts) into the runner's temp folder.
 
 ## What it checks
 
@@ -135,18 +135,6 @@ Frisk reads code as text with targeted rules; it is not a sandbox and cannot pro
 listed in [docs/CHANGELOG.md](docs/CHANGELOG.md), for example: some checks use line proximity, not data flow;
 yarn.lock and pnpm-lock are not read yet; the typosquat list is hand-picked. False-positive results on 25 popular
 repos are in [eval/RESULTS.md](eval/RESULTS.md) (`npm run eval`).
-
-## How it was built
-
-Frisk was built for [GenHacks](https://genhacks-open.devpost.com/) in slices, each followed by an independent audit:
-
-- **Claude Code (Claude Opus)** wrote the code, tests and fixtures.
-- **Antigravity (Gemini)** audited every slice without editing code. Every finding was fixed or answered
-  with a reason. See [docs/SECURITY-AUDITS.md](docs/SECURITY-AUDITS.md) and [docs/REVIEW.md](docs/REVIEW.md).
-- The project owner set the scope and made every scoring and policy decision ([SPEC.md](SPEC.md) §17).
-
-Frisk does not need any AI at runtime. `--ai` is an optional second opinion: the model reads repo snippets as
-untrusted data inside a per-request delimiter, its answer is checked field by field, and it can only add notes.
 
 ## Development
 

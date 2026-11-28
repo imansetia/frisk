@@ -349,3 +349,13 @@ Audit #6b menyatakan `friskr@0.1.0` **GO** untuk publish. Dua temuan yang tidak 
   - Kini ikut disamarkan: nilai dengan `\"`, baris `.env` tanpa tanda kutip yang berisi spasi, `curl -u`, serta nama `bearer`, `totp`, dan `seed`.
   - Sengaja dibiarkan: token tanpa angka, supaya nama paket tetap terbaca, dan penyamaran ekspresi kode yang berlebih, karena lebih aman berlebih daripada kurang.
 - **Tes:** 333 kasus.
+
+## Rilis `friskr@0.1.0` (28 Nov 2026)
+
+- **Terbit di npm** setelah audit #6b menyatakan GO. Publish dilakukan pemilik proyek dengan 2FA memakai security key.
+  - Paket berisi 86 file, 75,3 kB.
+  - `npx friskr@0.1.0 scan https://github.com/sindresorhus/slugify` berjalan dari registry: SAFE 98/100 dalam 1,3 dtk.
+- **GitHub Action** kini memasang `friskr@0.1.0` dari npm (`--ignore-scripts`, di folder temp runner), dan tidak lagi melakukan `npm ci` plus build dari source. Ini menuntaskan sisa R-65.
+  - Disimulasikan lokal: SAFE → 0, DANGEROUS → 1, target `--help` → 2.
+
+**Batasan:** dependensi `friskr` (`diff`, `tar-stream`, `yaml`) di-resolve dari rentang versi `^` saat Action dipasang, karena paket belum membawa `npm-shrinkwrap.json`. Kandidat untuk `0.1.1`: shrinkwrap atau pin versi persis.

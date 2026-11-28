@@ -333,7 +333,7 @@ export const unicodeTags: Rule = {
 | 4–8 Des | M2 lengkap + fixture + patch M2 → **audit #3** |
 | 9–12 Des | M3 + M4 + patch M3 → **audit #4** |
 | 13–16 Des | Eval 25 repo, README, `friskr serve`, GitHub Action → **audit #5** (dikerjakan lebih awal, mulai 26 Nov) |
-| 17–19 Des | AI triage opsional, publish npm → **audit #6 (menyeluruh)** |
+| 17–19 Des | AI triage opsional, publish npm → **audit #6 (menyeluruh)** (selesai lebih awal: `friskr@0.1.0` terbit 28 Nov) |
 | 20–23 Des | Repo demo, video ≤ 3 menit, README, halaman Devpost |
 | 24–25 Des | Cadangan + submit |
 

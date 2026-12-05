@@ -66,6 +66,7 @@ export interface Loaded {
   files: SourceFile[];
   skipped: number;
   oversized: string[]; // files skipped for size; scan() decides which of them matter
+  notes?: string[]; // e.g. a sensitive file that links out of the repository
 }
 
 export interface Report {

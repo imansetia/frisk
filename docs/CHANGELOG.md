@@ -374,3 +374,15 @@ Audit #6b menyatakan `friskr@0.1.0` **GO** untuk publish. Dua temuan yang tidak 
   - Belum dipublikasikan; publish dilakukan pemilik proyek setelah audit.
   - GitHub Action tetap memakai `0.1.0` sampai `0.1.1` terbit.
 - **Tes:** 338 kasus. Keenam fixture tidak berubah verdict-nya.
+
+## Perbaikan R-84: bypass lewat symlink (5 Des 2026) · masuk `friskr@0.1.1`
+
+- **Ditemukan oleh Kiro (audit kedua), diperbaiki oleh Claude Code:**
+  - `CLAUDE.md`, `.mcp.json`, `package.json`, dan file sensitif lain yang berupa symlink atau hard link dulu dilewati diam-diam.
+  - Akibatnya instruksi jahat di file target lolos dengan 0 temuan.
+- **Perbaikan:**
+  - Link dengan path sensitif kini diperiksa lewat file targetnya, bila target berada di dalam repo. Semua ini dilakukan di memori.
+  - Target di luar repo menghasilkan catatan. Link dengan nama biasa tetap dilewati.
+- **Pengujian:** probe Kiro kini memberi temuan yang sama untuk symlink dan file asli.
+- **Tes:** 342 lulus, 1 dilewati (symlink folder lokal di Windows tanpa hak symlink).
+- **Belum:** B-2 (pesan error jaringan) belum diubah.

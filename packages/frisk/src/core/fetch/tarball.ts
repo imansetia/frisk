@@ -4,7 +4,7 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { createGunzip } from "node:zlib";
 import tar from "tar-stream";
-import { LIMITS, type Limits, isSkippedPath, isUnsafePath, toSourceFile } from "../vfs.js";
+import { LIMITS, type Limits, type Link, addLinkedFiles, isSensitivePath, isSkippedPath, isUnsafePath, toSourceFile } from "../vfs.js";
 import type { Loaded, SourceFile } from "../types.js";
 
 export interface GitHubTarget {
@@ -65,6 +65,7 @@ function byteLimit(max: number, message: string): Transform {
 export async function readTarball(input: Readable, limits: Limits = LIMITS): Promise<Loaded> {
   const files: SourceFile[] = [];
   const oversized: string[] = [];
+  const links: Link[] = [];
   let skipped = 0;
 
   const extract = tar.extract();
@@ -83,7 +84,19 @@ export async function readTarball(input: Readable, limits: Limits = LIMITS): Pro
       const { header } = entry;
       if (header.type !== "file") {
         entry.resume();
-        if (header.type !== "directory") skipped++; // symlinks, hard links, devices
+        const path = posix.normalize(header.name.split("/").slice(1).join("/") || ".");
+        if ((header.type === "symlink" || header.type === "link") && !isUnsafePath(header.name) && !isUnsafePath(path) && isSensitivePath(path)) {
+          // A symlink target is relative to the link's folder; a hard link names an archive path under the top folder.
+          const name = header.linkname ?? "";
+          const target = /^[\\/]/.test(name)
+            ? name
+            : header.type === "symlink"
+              ? posix.normalize(posix.join(posix.dirname(path), name))
+              : posix.normalize(name.split("/").slice(1).join("/") || ".");
+          links.push({ path, target });
+          continue;
+        }
+        if (header.type !== "directory") skipped++; // other links, devices
         continue;
       }
       const size = header.size ?? 0;
@@ -112,5 +125,6 @@ export async function readTarball(input: Readable, limits: Limits = LIMITS): Pro
     throw err;
   }
   await piping;
-  return { files, skipped, oversized };
+  const notes = addLinkedFiles(files, links, limits);
+  return { files, skipped: skipped + notes.length, oversized, notes };
 }

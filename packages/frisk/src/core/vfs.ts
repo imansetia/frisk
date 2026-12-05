@@ -55,3 +55,30 @@ export function toSourceFile(path: string, data: Buffer): SourceFile | null {
   const text = bom ? new TextDecoder(bom).decode(data) : data.subarray(utf8Bom ? 3 : 0).toString("utf8");
   return { path, text, lines: text.split(/\r?\n/), context: classify(path), ...(utf8Bom ? { utf8Bom: true as const } : {}) };
 }
+
+/** A link inside the scanned repo: its path and its target, both relative to the repo root. */
+export interface Link {
+  path: string;
+  target: string;
+}
+
+/**
+ * A sensitive file (CLAUDE.md, .mcp.json, package.json, a workflow…) that is a symlink or hard link is checked
+ * through its target, because git and AI tools follow the link (Kiro B-1). Nothing is read again: the target must be
+ * a file already loaded from inside the repo. Any other target is reported in a note, so the link never passes as
+ * clean. Returns the notes; adds the linked copies to `files`.
+ */
+export function addLinkedFiles(files: SourceFile[], links: Link[], limits: Limits): string[] {
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  const notes: string[] = [];
+  for (const { path, target } of links) {
+    const file = isUnsafePath(target) ? undefined : byPath.get(target);
+    if (!file) {
+      notes.push(`${path} links to ${target}, outside the repository or not readable, so it could not be checked.`);
+      continue;
+    }
+    if (files.length >= limits.maxFiles) throw new Error(`Repository has more than ${limits.maxFiles} files`);
+    files.push({ ...file, path, context: classify(path) });
+  }
+  return notes;
+}

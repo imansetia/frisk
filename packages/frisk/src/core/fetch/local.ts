@@ -1,15 +1,27 @@
-import { readdir, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
-import { LIMITS, type Limits, isSkippedPath, toSourceFile } from "../vfs.js";
+import { readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
+import { LIMITS, type Limits, type Link, addLinkedFiles, isSensitivePath, isSkippedPath, toSourceFile } from "../vfs.js";
 import type { Loaded, SourceFile } from "../types.js";
 
-/** Reads a local folder. Symlinks are never followed; node_modules and .git are not entered. */
+/**
+ * Reads a local folder. Symlinks are never followed out of it; node_modules and .git are not entered. A sensitive
+ * file that is a symlink to a file inside the folder is checked through that file (see addLinkedFiles).
+ */
 export async function readLocal(root: string, limits: Limits = LIMITS): Promise<Loaded> {
   if (!(await stat(root)).isDirectory()) throw new Error(`Not a directory: ${root}`);
   const files: SourceFile[] = [];
   const oversized: string[] = [];
+  const links: Link[] = [];
+  const realRoot = await realpath(root);
   let skipped = 0;
   let total = 0;
+
+  /** The link's target relative to the folder, or the raw target text when it resolves outside or nowhere. */
+  async function linkTarget(abs: string): Promise<string> {
+    const real = await realpath(abs).catch(() => null);
+    const rel = real && relative(realRoot, real);
+    return rel && !rel.startsWith("..") && !/^[a-zA-Z]:|^[\\/]/.test(rel) ? rel.split(sep).join("/") : await readlink(abs).catch(() => "?");
+  }
 
   async function walk(dir: string, rel: string): Promise<void> {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -19,7 +31,11 @@ export async function readLocal(root: string, limits: Limits = LIMITS): Promise<
         if (!isSkippedPath(`${path}/`)) await walk(abs, path);
         continue;
       }
-      // Dirent uses lstat semantics, so symlinks land here and are skipped.
+      // Dirent uses lstat semantics, so symlinks land here: sensitive ones are resolved after the walk, the rest skipped.
+      if (entry.isSymbolicLink() && isSensitivePath(path)) {
+        links.push({ path, target: await linkTarget(abs) });
+        continue;
+      }
       if (!entry.isFile()) {
         skipped++;
         continue;
@@ -40,5 +56,6 @@ export async function readLocal(root: string, limits: Limits = LIMITS): Promise<
   }
 
   await walk(root, "");
-  return { files, skipped, oversized };
+  const notes = addLinkedFiles(files, links, limits);
+  return { files, skipped: skipped + notes.length, oversized, notes };
 }

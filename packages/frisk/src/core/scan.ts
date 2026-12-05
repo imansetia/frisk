@@ -114,7 +114,7 @@ export async function scan(target: string, rules: Rule[] = RULES, options: ScanO
     findings,
     ...score(findings),
     patches: await buildPatches(loaded.files, findings, rules, options.resolveVersions),
-    notes: [...unparsedNotes(loaded.files), ...deps.notes, ...triage.notes],
+    notes: [...(loaded.notes ?? []), ...unparsedNotes(loaded.files), ...deps.notes, ...triage.notes],
     durationMs: Math.round(performance.now() - started),
     ...(triage.ai ? { ai: triage.ai } : {}),
   };

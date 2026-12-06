@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+import { isAgentPath } from "./rules/agent/files.js";
 import type { FileContext, SourceFile } from "./types.js";
 
 export const LIMITS = {
@@ -63,22 +65,56 @@ export interface Link {
 }
 
 /**
- * A sensitive file (CLAUDE.md, .mcp.json, package.json, a workflow…) that is a symlink or hard link is checked
- * through its target, because git and AI tools follow the link (Kiro B-1). Nothing is read again: the target must be
- * a file already loaded from inside the repo. Any other target is reported in a note, so the link never passes as
- * clean. Returns the notes; adds the linked copies to `files`.
+ * A link is checked when its path, as a file or as a folder, is one Frisk's rules read: the sensitive paths above and
+ * every agent path (audit #7: `.claude` as a folder link, `.windsurfrules`, Kiro steering, Copilot instructions…).
+ */
+export const isLinkChecked = (path: string) =>
+  isSensitivePath(path) || isSensitivePath(`${path}/`) || isAgentPath(path) || isAgentPath(`${path}/x`);
+
+const MAX_HOPS = 8;
+
+/**
+ * Checked links are scanned through their target, because git and AI tools follow them (Kiro B-1, audit #7). Nothing
+ * is read again: targets are files already loaded from inside the repo. A link may point to a file or a folder, and
+ * may go through other links (chains, linked folders), up to MAX_HOPS. Each copy keeps `linkOf`, the real file, so it
+ * is scored as that file and never patched. A target outside the repo, or inside but not loaded, gives a note, so the
+ * link never passes as clean. `links` may hold every link in the repo; only checked ones are copied. Returns the notes.
  */
 export function addLinkedFiles(files: SourceFile[], links: Link[], limits: Limits): string[] {
   const byPath = new Map(files.map((f) => [f.path, f]));
-  const notes: string[] = [];
-  for (const { path, target } of links) {
-    const file = isUnsafePath(target) ? undefined : byPath.get(target);
-    if (!file) {
-      notes.push(`${path} links to ${target}, outside the repository or not readable, so it could not be checked.`);
-      continue;
+  const linkTo = new Map(links.map((l) => [l.path, l.target]));
+  const loaded = [...files];
+
+  /** Follows links and linked folders to a loaded file or folder, or reports that the path leaves the repo. */
+  function resolve(start: string): { file?: SourceFile; folder?: string; outside?: boolean } {
+    let path = start;
+    for (let hop = 0; hop <= MAX_HOPS; hop++) {
+      if (isUnsafePath(path)) return { outside: true };
+      const file = byPath.get(path);
+      if (file) return { file };
+      if (loaded.some((f) => f.path.startsWith(`${path}/`))) return { folder: path };
+      const direct = linkTo.get(path);
+      const through = direct === undefined ? [...linkTo].find(([link]) => path.startsWith(`${link}/`)) : undefined;
+      if (direct !== undefined) path = direct;
+      else if (through) path = posix.normalize(through[1] + path.slice(through[0].length));
+      else return {};
     }
+    return {};
+  }
+
+  const notes: string[] = [];
+  const add = (path: string, file: SourceFile) => {
     if (files.length >= limits.maxFiles) throw new Error(`Repository has more than ${limits.maxFiles} files`);
-    files.push({ ...file, path, context: classify(path) });
+    files.push({ ...file, path, context: classify(path), linkOf: file.linkOf ?? file.path });
+  };
+  for (const { path, target } of links) {
+    if (!isLinkChecked(path)) continue;
+    const found = resolve(target);
+    if (found.file) add(path, found.file);
+    else if (found.folder) {
+      for (const f of loaded) if (f.path.startsWith(`${found.folder}/`)) add(path + f.path.slice(found.folder.length), f);
+    } else if (found.outside) notes.push(`${path} links outside the repository (${target}), so it could not be checked.`);
+    else notes.push(`${path} links to ${target} inside the repository, which was not read (skipped, too large, a loop or missing), so it could not be checked.`);
   }
   return notes;
 }

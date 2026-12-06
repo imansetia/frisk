@@ -393,3 +393,21 @@ Audit #6b menyatakan `friskr@0.1.0` **GO** untuk publish. Dua temuan yang tidak 
 - **Perubahan:** Pastebin kini hanya ditandai bila berupa API posting (`pastebin.com/api/`) atau ID paste yang tertanam di kode (`pastebin.com/raw/Xy12AbCd`), karena itu cara mengunduh payload tahap kedua. Domain tanpa ID tidak ditandai.
 - **Hasil:** DIGI-NETRA dari 52 menjadi 60/100. Verdict tetap DANGEROUS karena Google API key asli ter-commit di `main/Numbercheck.py`. Fixture tidak berubah.
 - **Tes:** 343 lulus, 1 dilewati.
+
+## Perbaikan audit #7 (6 Des 2026) · masuk `friskr@0.1.1`
+
+Audit #7 dijalankan Kiro (auditor baru mulai putaran ini). Status R-85 s.d. R-91 ada di `docs/REVIEW.md`; ketujuhnya diperbaiki.
+- **Link (R-85, R-86, R-90, R-91):**
+  - Link ke folder (`.claude`, `.kiro`, `.github/workflows`) kini diperiksa lewat isi folder targetnya, termasuk junction Windows.
+  - Semua path yang dibaca aturan agen ikut diperiksa bila berupa link: Kiro steering, `.windsurfrules`, instruksi Copilot, config Claude Desktop, dan lainnya.
+  - Link di tarball ditelusuri berantai hingga 8 lompatan. Catatan membedakan target "di luar repo" dan "di dalam repo tapi tidak terbaca".
+  - Salinan link dihitung sebagai file aslinya (tanpa penalti ganda) dan tidak diberi patch. Pesan temuannya menyebut link-nya.
+- **Exfil (R-88, R-89):**
+  - Pastebin kembali ditandai untuk URL yang disusun saat runtime, host berhuruf besar, dan endpoint lama (`raw.php`, `dl/`). Pola DIGI-NETRA tetap tidak ditandai.
+  - Ditambahkan 17 situs paste dan file-drop (0x0.st, termbin, paste.ee, catbox, file.io, …).
+  - `~/.ssh` di akhir kata kini dikenali, begitu juga upload lewat `nc`, `socat`, dan `/dev/tcp/`.
+- **Config gagal di-parse (R-87, keputusan pemilik 6 Des):** config MCP atau setelan Claude Code yang gagal di-parse kini menjadi temuan baru **`CORE-UNPARSED` (high)**, tanpa dependensi baru. `package.json` tetap hanya diberi catatan.
+- **Hasil:**
+  - Tes: 351 lulus, 1 dilewati.
+  - Eval 25 repo: semua verdict dan skor sama. Perubahan jumlah temuan berasal dari OSV online, bukan aturan baru.
+  - Keenam fixture tidak berubah.

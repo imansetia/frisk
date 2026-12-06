@@ -11,6 +11,8 @@ export interface SourceFile {
   context: FileContext;
   /** The file starts with a UTF-8 BOM, which `text` leaves out; patches put it back so they apply to the real file. */
   utf8Bom?: true;
+  /** This path is a link; the content is that of this file in the repo. Scored as that file, never patched. */
+  linkOf?: string;
 }
 
 export interface Finding {
@@ -23,6 +25,8 @@ export interface Finding {
   message: string;
   fixable: boolean;
   context: FileContext;
+  /** Set when `file` is a link: the real file the finding is in. */
+  linkOf?: string;
 }
 
 export interface Rule {

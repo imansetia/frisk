@@ -39,7 +39,8 @@ export async function buildPatches(files: SourceFile[], findings: Finding[], rul
   if (doNotInstall(findings)) return [];
   const byFile = new Map<string, Set<string>>();
   for (const f of findings) if (f.fixable) byFile.set(f.file, (byFile.get(f.file) ?? new Set()).add(f.ruleId));
-  const targets = files.filter((f) => byFile.has(f.path));
+  // A link is stored as a link by git: a diff of the target's text would not apply to it, so only real files get one.
+  const targets = files.filter((f) => byFile.has(f.path) && !f.linkOf);
 
   const lookups = resolve
     ? targets.flatMap((f) => rules.filter((r) => r.lookups && byFile.get(f.path)!.has(r.id)).flatMap((r) => r.lookups!(f)))

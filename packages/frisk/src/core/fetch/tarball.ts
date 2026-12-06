@@ -4,7 +4,7 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { createGunzip } from "node:zlib";
 import tar from "tar-stream";
-import { LIMITS, type Limits, type Link, addLinkedFiles, isSensitivePath, isSkippedPath, isUnsafePath, toSourceFile } from "../vfs.js";
+import { LIMITS, type Limits, type Link, addLinkedFiles, isLinkChecked, isSkippedPath, isUnsafePath, toSourceFile } from "../vfs.js";
 import type { Loaded, SourceFile } from "../types.js";
 
 export interface GitHubTarget {
@@ -85,7 +85,8 @@ export async function readTarball(input: Readable, limits: Limits = LIMITS): Pro
       if (header.type !== "file") {
         entry.resume();
         const path = posix.normalize(header.name.split("/").slice(1).join("/") || ".");
-        if ((header.type === "symlink" || header.type === "link") && !isUnsafePath(header.name) && !isUnsafePath(path) && isSensitivePath(path)) {
+        if ((header.type === "symlink" || header.type === "link") && !isUnsafePath(header.name) && !isUnsafePath(path)) {
+          // Every link is kept so chains and linked folders resolve; only checked ones are scanned (addLinkedFiles).
           // A symlink target is relative to the link's folder; a hard link names an archive path under the top folder.
           const name = header.linkname ?? "";
           const target = /^[\\/]/.test(name)
@@ -94,9 +95,10 @@ export async function readTarball(input: Readable, limits: Limits = LIMITS): Pro
               ? posix.normalize(posix.join(posix.dirname(path), name))
               : posix.normalize(name.split("/").slice(1).join("/") || ".");
           links.push({ path, target });
+          if (!isLinkChecked(path)) skipped++;
           continue;
         }
-        if (header.type !== "directory") skipped++; // other links, devices
+        if (header.type !== "directory") skipped++; // devices, unsafe links
         continue;
       }
       const size = header.size ?? 0;

@@ -29,6 +29,7 @@ export function scanFiles(files: SourceFile[], rules: Rule[] = RULES): Finding[]
           ...f,
           context: file.context,
           severity: file.context === "source" ? f.severity : DOWNGRADE[f.severity],
+          ...(file.linkOf ? { linkOf: file.linkOf, message: `${f.message} (${file.path} links to ${file.linkOf}.)` } : {}),
         })),
     )
     .sort(byPriority);
@@ -80,17 +81,32 @@ async function dependencyFindings(files: SourceFile[], osv: OsvClient | null): P
 }
 
 /**
- * Install manifests and agent configs that do not parse were not checked by their rules. Say so, so a file the
- * rules could not read is never mistaken for a clean one (R-83). Test and generated files are left out: broken
- * JSON is common in fixtures.
+ * Install manifests and agent configs that do not parse were not checked by their rules (R-83, R-87). An MCP or
+ * Claude Code config is a high finding: VS Code and similar editors read JSON tolerantly, so a deliberate parse error
+ * can hide a server that still starts (owner decision 6 Dec). A package.json only gets a note: npm is strict, so a
+ * broken one installs nothing. Test and generated files are left out: broken JSON is common in fixtures.
  */
-function unparsedNotes(files: SourceFile[]): string[] {
-  const bad = files
-    .filter((f) => f.context === "source")
-    .filter((f) => (/(^|\/)package\.json$/.test(f.path) && !readPackage(f)) || ((isMcpConfig(f) || isClaudeSettings(f)) && !parseJsonc(f)))
-    .map((f) => f.path);
-  if (!bad.length) return [];
-  return [`These JSON configs could not be parsed and were not checked: ${bad.slice(0, 5).join(", ")}${bad.length > 5 ? ` (+${bad.length - 5} more)` : ""}.`];
+function unparsed(files: SourceFile[]): { findings: Finding[]; notes: string[] } {
+  const source = files.filter((f) => f.context === "source");
+  const findings = source
+    .filter((f) => (isMcpConfig(f) || isClaudeSettings(f)) && !parseJsonc(f))
+    .map((f): Finding => ({
+      ruleId: "CORE-UNPARSED",
+      module: "core",
+      severity: "high",
+      file: f.path,
+      line: 1,
+      evidence: "",
+      message: "This agent or MCP config could not be parsed, so Frisk's rules did not check it. Editors such as VS Code read JSON tolerantly and may still load the servers in it: check it by hand.",
+      fixable: false,
+      context: f.context,
+      ...(f.linkOf ? { linkOf: f.linkOf } : {}),
+    }));
+  const bad = source.filter((f) => /(^|\/)package\.json$/.test(f.path) && !readPackage(f)).map((f) => f.path);
+  const notes = bad.length
+    ? [`These package.json files could not be parsed and were not checked: ${bad.slice(0, 5).join(", ")}${bad.length > 5 ? ` (+${bad.length - 5} more)` : ""}.`]
+    : [];
+  return { findings, notes };
 }
 
 /** Scans a GitHub URL or a local folder. Never executes anything from the target. */
@@ -100,8 +116,10 @@ export async function scan(target: string, rules: Rule[] = RULES, options: ScanO
   if (!github && /^[a-z]+:\/\//i.test(target)) throw new Error(`Unsupported or invalid URL (only github.com/owner/repo): ${target}`);
   const loaded = github ? await fetchGitHub(github) : await readLocal(target);
   const deps = await dependencyFindings(loaded.files, options.osv === undefined ? osvApi : options.osv);
+  const broken = unparsed(loaded.files);
   const findings = [
     ...oversizedFindings(loaded.oversized, entryPoints(loaded.files, true)),
+    ...broken.findings,
     ...scanFiles(loaded.files, rules),
     ...deps.findings,
   ].sort(byPriority);
@@ -114,7 +132,7 @@ export async function scan(target: string, rules: Rule[] = RULES, options: ScanO
     findings,
     ...score(findings),
     patches: await buildPatches(loaded.files, findings, rules, options.resolveVersions),
-    notes: [...(loaded.notes ?? []), ...unparsedNotes(loaded.files), ...deps.notes, ...triage.notes],
+    notes: [...(loaded.notes ?? []), ...broken.notes, ...deps.notes, ...triage.notes],
     durationMs: Math.round(performance.now() - started),
     ...(triage.ai ? { ai: triage.ai } : {}),
   };

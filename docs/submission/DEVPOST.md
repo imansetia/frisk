@@ -87,6 +87,9 @@ owner's decision). Concretely, I:
   above.
 - **Antigravity (Gemini)** audited every slice independently, without editing code: 9 audit rounds, 82 findings, each
   fixed or answered with a reason in `docs/REVIEW.md`.
+- **Kiro** investigated Frisk on its own and found two real bypasses (a UTF-8 BOM that hid `package.json` and agent
+  configs, and a symlinked `CLAUDE.md`), both fixed; it took over the audits from
+  audit #7 when Antigravity hit its usage limit.
 - **Gemini API** (`gemini-flash-lite-latest`) powers the optional `--ai` triage at runtime.
 
 **Other APIs and libraries:** OSV.dev (vulnerabilities and malware), GitHub (repo download, commit SHAs), npm and PyPI

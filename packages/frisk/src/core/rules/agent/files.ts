@@ -18,6 +18,8 @@ export const isInstructionFile = (file: SourceFile) => INSTRUCTION.test(file.pat
 export const isMcpConfig = (file: SourceFile) => MCP_CONFIG.test(file.path);
 export const isClaudeSettings = (file: SourceFile) => CLAUDE_SETTINGS.test(file.path);
 export const isAgentFile = (file: SourceFile) => INSTRUCTION.test(file.path) || isMcpConfig(file) || isClaudeSettings(file);
+/** The same test by path alone, so the link check in vfs.ts covers exactly what the agent rules read (audit #7, R-86). */
+export const isAgentPath = (path: string) => INSTRUCTION.test(path) || MCP_CONFIG.test(path) || CLAUDE_SETTINGS.test(path);
 
 /** Parses JSON or JSONC (comments, trailing commas) as data; null if it is not an object. */
 export function parseJsonc(file: SourceFile): Record<string, unknown> | null {

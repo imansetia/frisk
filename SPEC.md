@@ -3,7 +3,7 @@
 > GenHacks 2026 · Track: AI, Agentic Systems, Cybersecurity & Dev Tools
 > Submit paling lambat **25 Des 2026** (deadline resmi 26 Des 00:00 EST)
 > Status: DRAFT — menunggu persetujuan
-> Peran: Claude Code = builder · Antigravity (Gemini) + pemilik proyek = auditor
+> Peran: Claude Code = builder · Antigravity (Gemini), lalu Kiro mulai audit #7, + pemilik proyek = auditor
 
 ## 1. Objective
 
@@ -63,6 +63,10 @@ jadi **satu verdict sebelum install**, dengan fokus utama pada **rantai pasok AI
   Skrip/config (ekstensi teks, shebang, BOM UTF-16) selalu dibaca sebagai teks meski ada null byte.
   Manifest/workflow/config agen, target install hook, dan skrip installer yang melebihi 1 MB menjadi temuan
   `CORE-OVERSIZED` (high), tidak dilewati diam-diam.
+  Config MCP atau setelan Claude Code di konteks source yang gagal di-parse menjadi `CORE-UNPARSED` (high), karena editor
+  seperti VS Code membacanya secara toleran (keputusan 6 Des). `package.json` yang gagal di-parse cukup diberi catatan (npm ketat).
+  Link (symlink, hard link, junction) dengan path sensitif atau path agen, sebagai file maupun folder, diperiksa lewat
+  targetnya di dalam repo (berantai hingga 8 lompatan) dan dihitung sebagai file aslinya. Target di luar repo diberi catatan.
 - `GITHUB_TOKEN` opsional (untuk resolve ref/SHA saat pin action).
 
 ### 3.2 Model data
@@ -113,8 +117,8 @@ Setiap aturan = satu objek dengan `id`, `severity`, `appliesTo` (glob), `detect(
 | M1-PY-SETUP-EXEC | `setup.py` memanggil `os.system`/`subprocess`/`exec`/`urllib` di level modul atau `cmdclass` | high |
 | M1-PIPE-SHELL | `curl … \| sh`, `wget … \| bash`, `iwr … \| iex` di skrip/Makefile (Dockerfile: medium) | high |
 | M1-OBFUSCATED-EVAL | string base64/hex ≥ 200 karakter dengan entropi tinggi yang masuk ke `eval`/`exec`/`new Function`/`child_process` | critical |
-| M1-EXFIL | membaca path sensitif (`.ssh`, `.aws`, `.npmrc`, profil browser, wallet, file `.env` mentah, dump `process.env`) **dan** network call dalam ±40 baris | critical |
-| M1-EXFIL-ENDPOINT | URL webhook Discord/Telegram/raw IP/`ngrok` di kode; Pastebin hanya API-nya atau ID paste yang tertanam di kode (keputusan 6 Des: domain saja = alat OSINT yang membaca) | medium |
+| M1-EXFIL | membaca path sensitif (`.ssh`, `.aws`, `.npmrc`, profil browser, wallet, file `.env` mentah, dump `process.env`) **dan** network call (termasuk `nc`, `socat`, `/dev/tcp/`) dalam ±40 baris | critical |
+| M1-EXFIL-ENDPOINT | URL webhook Discord/Telegram/raw IP/`ngrok`, situs paste dan file-drop (0x0.st, termbin, paste.ee, catbox, file.io, …) di kode; Pastebin hanya API-nya atau endpoint paste dengan ID atau bagian yang disusun saat runtime (keputusan 6 Des: domain saja = alat OSINT yang membaca) | medium |
 | M1-VSCODE-AUTORUN | `.vscode/tasks.json` dengan `runOn: "folderOpen"` | high |
 
 ### M2 — AI agent & MCP (fitur unggulan)
@@ -319,7 +323,7 @@ export const unicodeTags: Rule = {
 ## 15. Alur kerja & audit
 
 1. Claude membangun per **irisan** (lihat §16). Setiap irisan selesai = tes hijau + ringkasan perubahan di `docs/CHANGELOG.md`.
-2. Pemilik proyek menjalankan audit dengan Antigravity memakai prompt di `docs/AUDIT.md`
+2. Pemilik proyek menjalankan audit dengan Antigravity (Kiro mulai audit #7) memakai prompt di `docs/AUDIT.md`
    (fokus: ancaman yang lolos, false positive, pelanggaran zero-execution, keamanan server lokal dan output HTML).
 3. Temuan ditulis di `docs/REVIEW.md` (format: file, baris, masalah, saran). Auditor **tidak mengedit kode**.
 4. Claude memperbaiki, menandai temuan sebagai fixed/ditolak + alasan, lalu lanjut ke irisan berikutnya.
@@ -343,6 +347,9 @@ export const unicodeTags: Rule = {
    Pengecualian khusus proyek ini (keputusan 26 Nov): Claude (builder) dan Antigravity (auditor) boleh tercatat sebagai
    co-author lewat trailer `Co-Authored-By`, untuk menegaskan alur kerja AI yang juga wajib dicantumkan di Devpost.
    Repo dibuat publik paling lambat saat audit #1 agar Antigravity bisa membaca riwayatnya.
+   Keputusan 6 Des: Kiro menggantikan Antigravity sebagai auditor mulai audit #7 (Antigravity terkena batas pemakaian),
+   dengan aturan yang sama: tidak mengedit kode, hanya `docs/REVIEW.md`, dengan trailer `Co-Authored-By` miliknya sendiri.
+   Kiro sebelumnya juga menemukan R-83 dan R-84 lewat investigasi tersendiri (`.kiro/specs/`).
 2. **Hosting (diubah 26 Nov):** model self-hosted. Frisk dibagikan sebagai alat (`npx friskr`, `friskr serve`, GitHub Action);
    pengguna menjalankannya sendiri. Tidak ada Next.js/Vercel. Instance demo untuk juri opsional menjelang submit.
 3. **AI:** `GEMINI_API_KEY` dibuat pemilik proyek menjelang irisan AI (17–19 Des); sebelum itu semua dibangun tanpa AI.

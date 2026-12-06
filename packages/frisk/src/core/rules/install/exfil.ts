@@ -3,7 +3,7 @@ import { codeLines, finding, isScript, snippet } from "../util.js";
 
 // Credential stores, keys, browser profiles and wallets, also as path segments: join(h, ".ssh", "id_rsa").
 const CREDENTIAL_PATH =
-  /\.ssh(?:[\\/]|["'])|\bid_(rsa|ed25519|ecdsa)\b|\.aws(?:[\\/]credentials|["'])|\.npmrc\b|\.pypirc\b|\.git-credentials\b|\.netrc\b|\.docker[\\/]config\.json|\.kube[\\/]config|\.gnupg\b|Login Data|Local Extension Settings|wallet\.dat|\.electrum\b|Exodus[\\/]/i;
+  /\.ssh\b|\bid_(rsa|ed25519|ecdsa)\b|\.aws(?:[\\/]credentials|["']|(?=\s|$))|\.npmrc\b|\.pypirc\b|\.git-credentials\b|\.netrc\b|\.docker[\\/]config\.json|\.kube[\\/]config|\.gnupg\b|Login Data|Local Extension Settings|wallet\.dat|\.electrum\b|Exodus[\\/]/i;
 // A credential path only counts with a read or a home-dir reference within READ_WINDOW lines, so deny lists
 // and docs that merely name `.npmrc` do not match.
 const READS =
@@ -16,7 +16,7 @@ const DIRECT_SECRET =
 const WHOLE_ENV =
   /\b(?:fetch|axios(?:\.\w+)?|post|put|request|send|sendBeacon)\s*\([^;]*?process\.env(?![\w$.[?])|\b(?:requests|httpx)\.\w+\s*\([^;]*?os\.environ(?![\w.[])/;
 const NETWORK =
-  /\bfetch\s*\(|\bhttps?\.(request|get)\s*\(|\baxios\b|XMLHttpRequest|\bnet\.(connect|createConnection)\b|\bdns\.(resolve|lookup)|\brequests\.(get|post|put)\b|\burllib\b|\bhttpx\b|\bsocket\.socket\b|\bWebSocket\b|\b(curl|wget)\s|Invoke-(WebRequest|RestMethod)|\bsendBeacon\b/;
+  /\bfetch\s*\(|\bhttps?\.(request|get)\s*\(|\baxios\b|XMLHttpRequest|\bnet\.(connect|createConnection)\b|\bdns\.(resolve|lookup)|\brequests\.(get|post|put)\b|\burllib\b|\bhttpx\b|\bsocket\.socket\b|\bWebSocket\b|\b(curl|wget)\s|Invoke-(WebRequest|RestMethod)|\bsendBeacon\b|\b(?:nc|ncat|socat)\s|\/dev\/(?:tcp|udp)\//;
 
 const READ_WINDOW = 5;
 // Big tools (nvm, npm) both read ~/.npmrc and download things, thousands of lines apart.

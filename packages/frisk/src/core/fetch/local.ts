@@ -1,6 +1,6 @@
 import { readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import { LIMITS, type Limits, type Link, addLinkedFiles, isSensitivePath, isSkippedPath, toSourceFile } from "../vfs.js";
+import { LIMITS, type Limits, type Link, addLinkedFiles, isLinkChecked, isSkippedPath, toSourceFile } from "../vfs.js";
 import type { Loaded, SourceFile } from "../types.js";
 
 /**
@@ -32,7 +32,7 @@ export async function readLocal(root: string, limits: Limits = LIMITS): Promise<
         continue;
       }
       // Dirent uses lstat semantics, so symlinks land here: sensitive ones are resolved after the walk, the rest skipped.
-      if (entry.isSymbolicLink() && isSensitivePath(path)) {
+      if (entry.isSymbolicLink() && isLinkChecked(path)) {
         links.push({ path, target: await linkTarget(abs) });
         continue;
       }

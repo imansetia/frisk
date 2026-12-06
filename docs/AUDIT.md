@@ -1,6 +1,6 @@
-# Panduan audit (untuk Antigravity / Gemini)
+# Panduan audit (untuk auditor: Antigravity atau Kiro)
 
-Salin prompt di bawah ke Antigravity dengan folder repo ini terbuka. Ganti `<IRISAN>` dengan baris di `docs/CHANGELOG.md`
+Salin prompt di bawah ke auditor (Antigravity sampai audit #6b, Kiro mulai audit #7) dengan folder repo ini terbuka. Ganti `<IRISAN>` dengan baris di `docs/CHANGELOG.md`
 yang sedang diaudit.
 
 ---

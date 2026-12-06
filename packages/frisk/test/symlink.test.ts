@@ -143,3 +143,39 @@ describe("audit #7: links to folders, more agent paths, chains, one penalty per 
     expect(scanFiles(conf.files).find((f) => f.file === ".mcp.json")?.message).toMatch(/links to conf\/mcp\.json/);
   });
 });
+
+const WORKFLOW = "on: pull_request_target\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n";
+
+describe("audit #7b (suspected by Kiro, reproduced): folder links of any name", () => {
+  const ids = (files: Parameters<typeof scanFiles>[0]) => scanFiles(files).map((f) => `${f.file} ${f.ruleId}`);
+  it("R-92: .github and .windsurf as folder links are checked through their contents", async () => {
+    const gh = await readTarball(await tgz([{ name: "r/.github", type: "symlink", linkname: "gh" }, { name: "r/gh/workflows/pr.yml", body: WORKFLOW }]));
+    expect(ids(gh.files)).toContain(".github/workflows/pr.yml M3-PRT-CHECKOUT");
+    const ws = await readTarball(await tgz([{ name: "r/.windsurf", type: "symlink", linkname: "w" }, { name: "r/w/rules/a.md", body: INJECTION }]));
+    expect(ids(ws.files)).toContain(".windsurf/rules/a.md M2-INJECTION-PHRASE");
+  });
+
+  it("R-92: a link to the repo root, a target ending in /, and a link inside a linked folder", async () => {
+    const root = await readTarball(await tgz([{ name: "r/.claude", type: "symlink", linkname: "." }, { name: "r/settings.json", body: ALLOW_ALL }]));
+    expect(ids(root.files)).toContain(".claude/settings.json M2-CLAUDE-ALLOW-ALL");
+    const slash = await readTarball(await tgz([{ name: "r/.claude", type: "symlink", linkname: "conf/" }, { name: "r/conf/settings.json", body: ALLOW_ALL }]));
+    expect(ids(slash.files)).toContain(".claude/settings.json M2-CLAUDE-ALLOW-ALL");
+    const nested = await readTarball(await tgz([
+      { name: "r/.claude", type: "symlink", linkname: "conf" },
+      { name: "r/conf/settings.json", type: "symlink", linkname: "../real.json" },
+      { name: "r/real.json", body: ALLOW_ALL },
+    ]));
+    expect(ids(nested.files)).toContain(".claude/settings.json M2-CLAUDE-ALLOW-ALL");
+  });
+
+  it("R-92: an ordinary folder link adds nothing, and a huge expansion is capped with a note instead of failing", async () => {
+    const plain = await readTarball(await tgz([{ name: "r/lib", type: "symlink", linkname: "src" }, { name: "r/src/a.js", body: "1" }]));
+    expect(plain.files.map((f) => f.path)).toEqual(["src/a.js"]);
+    const many = await readTarball(
+      await tgz([{ name: "r/.claude", type: "symlink", linkname: "." }, ...Array.from({ length: 30 }, (_, i) => ({ name: `r/f${i}.md`, body: "x" }))]),
+      { maxArchiveBytes: 50_000_000, maxTotalBytes: 200_000_000, maxFileBytes: 1_000_000, maxFiles: 40 },
+    );
+    expect(many.files.length).toBeLessThanOrEqual(40);
+    expect(many.notes?.join(" ")).toMatch(/limit/);
+  });
+});

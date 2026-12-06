@@ -31,9 +31,11 @@ export async function readLocal(root: string, limits: Limits = LIMITS): Promise<
         if (!isSkippedPath(`${path}/`)) await walk(abs, path);
         continue;
       }
-      // Dirent uses lstat semantics, so symlinks land here: sensitive ones are resolved after the walk, the rest skipped.
-      if (entry.isSymbolicLink() && isLinkChecked(path)) {
+      // Dirent uses lstat semantics, so links and junctions land here. All are resolved after the walk (a folder link of
+      // any name can hold checked files); only checked ones stop counting as skipped.
+      if (entry.isSymbolicLink()) {
         links.push({ path, target: await linkTarget(abs) });
+        if (!isLinkChecked(path)) skipped++;
         continue;
       }
       if (!entry.isFile()) {

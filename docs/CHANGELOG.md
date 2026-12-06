@@ -411,3 +411,12 @@ Audit #7 dijalankan Kiro (auditor baru mulai putaran ini). Status R-85 s.d. R-91
   - Tes: 351 lulus, 1 dilewati.
   - Eval 25 repo: semua verdict dan skor sama. Perubahan jumlah temuan berasal dari OSV online, bukan aturan baru.
   - Keenam fixture tidak berubah.
+
+## Perbaikan audit #7b (6 Des 2026) · masuk `friskr@0.1.1`
+
+- **Sumber:** Kiro tidak bisa menjalankan kode di putaran ini karena sandbox OS-nya memblokir drive repo dan WSL. Kiro mencatat dugaan dari membaca kode, dan Claude Code mereproduksinya. Status R-92 s.d. R-95 ada di `docs/REVIEW.md`. Belum dicek ulang oleh auditor independen.
+- **R-92 (high):** link ke folder dengan nama apa pun kini diperiksa lewat isinya: `.github → gh`, `.windsurf → w`, link ke root, target yang diakhiri `/`, dan link di dalam folder yang di-link. Salinan dibatasi oleh batas jumlah file, disertai catatan.
+- **R-93 (high, regresi dari R-89):** `mkdir -p ~/.aws && curl …` di Dockerfile tidak lagi menjadi DANGEROUS. Perintah persiapan folder (`mkdir`, `chmod`, `ssh-keyscan`, …) tidak dihitung sebagai membaca kredensial. Pengecualian ini dinilai per perintah, bukan per baris.
+- **R-94 (medium):** `CORE-UNPARSED` tidak lagi menandai file kosong, file yang hanya berisi komentar, atau array.
+- **R-95 (low):** `temp.sh` dan `file.io` hanya dihitung sebagai URL.
+- **Hasil:** tes 356 lulus (1 dilewati). Eval 25 repo: semua verdict dan skor sama. Fixture tidak berubah.

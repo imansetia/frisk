@@ -77,3 +77,12 @@ describe("JSON configs that cannot be parsed are reported, not taken as clean", 
     expect(plain.report.notes.some((n) => n.includes("package.json") && /could not be parsed/i.test(n))).toBe(true);
   });
 });
+
+describe("R-94 (audit #7b): CORE-UNPARSED only for configs that hold something and do not parse", () => {
+  it("an empty, comment-only or array config is not a finding", async () => {
+    for (const [path, body] of [[".vscode/settings.json", ""], [".vscode/settings.json", "// only a comment\n"], [".vscode/mcp.json", "[]"]]) {
+      const [plain] = await scanBoth({ [path]: body });
+      expect(plain.report.findings.map((f) => f.ruleId), `${path} ${JSON.stringify(body)}`).not.toContain("CORE-UNPARSED");
+    }
+  });
+});

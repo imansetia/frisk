@@ -31,6 +31,21 @@ export function parseJsonc(file: SourceFile): Record<string, unknown> | null {
   }
 }
 
+/**
+ * True when the file holds something but is not valid JSON(C), the case CORE-UNPARSED reports. An empty or
+ * comment-only file, or an array, is not a broken config (audit #7b).
+ */
+export function jsoncFails(file: SourceFile): boolean {
+  const text = codeLines(file).join("\n").replace(/,(\s*[}\]])/g, "$1");
+  if (!text.trim()) return false;
+  try {
+    JSON.parse(text);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 export interface Field {
   key: string;
   value: string;

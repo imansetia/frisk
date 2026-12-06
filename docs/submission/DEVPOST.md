@@ -80,7 +80,7 @@ owner's decision). Concretely, I:
 - chose the product shape: a self-hosted tool (CLI, local web UI, GitHub Action, library) instead of a hosted service,
   so scanned code never passes through anyone else's server;
 - tested and shipped it myself: ran the tests against the real Gemini API (they showed one model alias never answered,
-  so the default changed), set up npm with two-factor authentication and published `friskr@0.1.0`.
+  so the default changed), set up npm with two-factor authentication and published `friskr@0.1.0`, then `0.1.1` with the fixes from the Kiro audits.
 
 **AI tools used (as required by the rules):**
 - **Claude Code (Claude Opus)** wrote the code, tests and fixtures, slice by slice, following the scope and decisions

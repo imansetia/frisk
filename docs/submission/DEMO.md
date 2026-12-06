@@ -1,13 +1,13 @@
 # Demo runbook — Frisk
 
 Commands for the video ([VIDEO.md](VIDEO.md)) and for a live demo. Run from the root of a clone of
-github.com/imansetia/frisk (the fixtures live there). Everything below uses the published package, `friskr@0.1.0`.
+github.com/imansetia/frisk (the fixtures live there). Everything below uses the published package, `friskr@0.1.1`.
 
 ## Before you start
 
 ```powershell
 cd C:\Users\Botchan\Projects\frisk
-npx friskr@0.1.0 --help      # warms the npm cache, so the first scene is not slowed by a download
+npx friskr@0.1.1 --help      # warms the npm cache, so the first scene is not slowed by a download
 Clear-Host
 ```
 
@@ -57,4 +57,4 @@ Clear-Host
 ## If something goes wrong
 
 - GitHub rate limit or no network: use the fixtures with `--offline`; they need no network at all.
-- `npx` asks to install: answer `y`, or run `npm i -g friskr@0.1.0` once and use `friskr` directly.
+- `npx` asks to install: answer `y`, or run `npm i -g friskr@0.1.1` once and use `friskr` directly.

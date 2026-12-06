@@ -420,3 +420,14 @@ Audit #7 dijalankan Kiro (auditor baru mulai putaran ini). Status R-85 s.d. R-91
 - **R-94 (medium):** `CORE-UNPARSED` tidak lagi menandai file kosong, file yang hanya berisi komentar, atau array.
 - **R-95 (low):** `temp.sh` dan `file.io` hanya dihitung sebagai URL.
 - **Hasil:** tes 356 lulus (1 dilewati). Eval 25 repo: semua verdict dan skor sama. Fixture tidak berubah.
+
+## Rilis `friskr@0.1.1` (6 Des 2026)
+
+- **Terbit di npm pukul 14:30.** Publish dilakukan pemilik proyek. Sesi login npm sempat kedaluwarsa (E404/E401), dan versi ini sempat berstatus staged (E409) sebelum terbit.
+  - Shasum di registry `6d5ee305bbb0e03e2d97172c42ba3abb26227a64`, sama dengan build lokal.
+- **Isi:** perbaikan R-83 (BOM), R-84 (symlink), audit #7 (R-85 s.d. R-91), audit #7b (R-92 s.d. R-95), dan aturan Pastebin.
+- **Diuji dari registry:**
+  - `npx friskr@0.1.1 --help` berjalan normal.
+  - `package.json` ber-BOM dengan `curl | sh` kini DANGEROUS 60, exit 1. Di `0.1.0` hasilnya SAFE 100.
+  - `sindresorhus/slugify` SAFE 98.
+- **GitHub Action dan runbook demo kini memakai `0.1.1`.**

@@ -386,3 +386,10 @@ Audit #6b menyatakan `friskr@0.1.0` **GO** untuk publish. Dua temuan yang tidak 
 - **Pengujian:** probe Kiro kini memberi temuan yang sama untuk symlink dan file asli.
 - **Tes:** 342 lulus, 1 dilewati (symlink folder lokal di Windows tanpa hak symlink).
 - **Belum:** B-2 (pesan error jaringan) belum diubah.
+
+## Aturan Pastebin dipersempit (6 Des 2026)
+
+- **Pemicu:** scan `pwnxotus/DIGI-NETRA` (toolkit OSINT). `M1-EXFIL-ENDPOINT` menandai `pastebin.com/`, padahal kodenya hanya membaca paste publik dari hasil pencarian.
+- **Perubahan:** Pastebin kini hanya ditandai bila berupa API posting (`pastebin.com/api/`) atau ID paste yang tertanam di kode (`pastebin.com/raw/Xy12AbCd`), karena itu cara mengunduh payload tahap kedua. Domain tanpa ID tidak ditandai.
+- **Hasil:** DIGI-NETRA dari 52 menjadi 60/100. Verdict tetap DANGEROUS karena Google API key asli ter-commit di `main/Numbercheck.py`. Fixture tidak berubah.
+- **Tes:** 343 lulus, 1 dilewati.

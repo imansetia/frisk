@@ -114,7 +114,7 @@ Setiap aturan = satu objek dengan `id`, `severity`, `appliesTo` (glob), `detect(
 | M1-PIPE-SHELL | `curl … \| sh`, `wget … \| bash`, `iwr … \| iex` di skrip/Makefile (Dockerfile: medium) | high |
 | M1-OBFUSCATED-EVAL | string base64/hex ≥ 200 karakter dengan entropi tinggi yang masuk ke `eval`/`exec`/`new Function`/`child_process` | critical |
 | M1-EXFIL | membaca path sensitif (`.ssh`, `.aws`, `.npmrc`, profil browser, wallet, file `.env` mentah, dump `process.env`) **dan** network call dalam ±40 baris | critical |
-| M1-EXFIL-ENDPOINT | URL webhook Discord/Telegram/raw IP/`ngrok`/`pastebin` di kode | medium |
+| M1-EXFIL-ENDPOINT | URL webhook Discord/Telegram/raw IP/`ngrok` di kode; Pastebin hanya API-nya atau ID paste yang tertanam di kode (keputusan 6 Des: domain saja = alat OSINT yang membaca) | medium |
 | M1-VSCODE-AUTORUN | `.vscode/tasks.json` dengan `runOn: "folderOpen"` | high |
 
 ### M2 — AI agent & MCP (fitur unggulan)

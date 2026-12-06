@@ -109,8 +109,9 @@ registries (version pins), `tar-stream`, `diff`, `yaml`, TypeScript, Vitest.
 ## Accomplishments that I'm proud of
 
 - Published on npm: `npx friskr` works today, and the GitHub Action runs green on this repo's own CI.
-- 333 tests, including the guard that Frisk never executes or writes anything.
-- On the 25-repo benchmark: 0 unexplained DANGEROUS verdicts, 0.20 high-or-worse findings per repo, median scan 7.2 s including the download and OSV lookups (run 28 Nov).
+- 356 tests, including the guard that Frisk never executes or writes anything.
+- 95 findings from two independent AI auditors (Antigravity, then Kiro), each fixed or answered with a reason.
+- On the 25-repo benchmark: 0 unexplained DANGEROUS verdicts, 0.20 high-or-worse findings per repo, median scan 5.6 s including the download and OSV lookups (run 6 Dec).
 - In testing, Gemini labeled all six attacks in the poisoned-skill fixture as real, and did not follow the
   "ignore all previous instructions" text hidden inside them.
 
